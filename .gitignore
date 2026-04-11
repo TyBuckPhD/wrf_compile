@@ -1,10 +1,10 @@
 archive/
 .DS_Store
+__pycache__/
+*.pyc
 
 WRF/
 WPS/
 geog/
-wrf_dependencies/
+dependencies/
 compile.log
-tests/test_executables.log
-tests/output/*
