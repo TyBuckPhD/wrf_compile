@@ -1,4 +1,4 @@
-workspace_root = "/Users/tybuckingham/Developer/wrf"
+workspace_root = "/Users/tybuckingham/Developer/wrf_model"
 
 [toolchain]
 gcc = 15
