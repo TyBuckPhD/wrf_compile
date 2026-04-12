@@ -35,6 +35,9 @@ Edit `wrf.toml` before building.
 ```toml
 workspace_root = "../wrf-workspace"
 
+[toolchain]
+gcc = 15
+
 [build]
 jobs = 8
 download_geog = false
@@ -53,6 +56,7 @@ jasper = "1.900.1"
 ```
 
 `workspace_root` can be relative. It is resolved from the repo root.
+`toolchain.gcc` selects the exact Homebrew GCC major used by the build wrappers.
 
 ## Build
 
@@ -98,6 +102,8 @@ Source that file before running WRF manually:
 source /path/to/workspace_root/dependencies/environment.sh
 ```
 
+That environment prepends the workspace compiler wrappers from `build/bin`, so `gcc`, `g++`, and `gfortran` resolve to the Homebrew GCC toolchain used by the build.
+
 ## Verification
 
 The build automatically checks the expected WRF and WPS executables inside `workspace_root`.
@@ -109,9 +115,9 @@ That verifies:
 <workspace_root>/WRF/main/real.exe
 <workspace_root>/WRF/main/ndown.exe
 <workspace_root>/WRF/main/tc.exe
-<workspace_root>/WPS/geogrid.exe
-<workspace_root>/WPS/ungrib.exe
-<workspace_root>/WPS/metgrid.exe
+<workspace_root>/WPS/geogrid/geogrid.exe
+<workspace_root>/WPS/ungrib/ungrib.exe
+<workspace_root>/WPS/metgrid/metgrid.exe
 ```
 
 If you want the geography dataset, set:
@@ -124,5 +130,6 @@ download_geog = true
 ## Notes
 
 - Jasper stays pinned to `1.900.1`.
+- GCC is pinned in `wrf.toml`; `15` keeps the current WRF and PnetCDF compiler workarounds, while `14` uses the cleaner path.
 - WRF and WPS versions are explicit in config; nothing resolves to "latest" at build time.
 - The repo no longer edits `~/.zshrc`.

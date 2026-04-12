@@ -29,9 +29,9 @@ def compile_workspace() -> None:
         divider(compile_log)
 
         section("🔄 Setting up compiler wrappers", compile_log)
-        wrapper_dir = create_gcc_wrapper()
+        wrapper_dir = create_gcc_wrapper(workspace.build / "bin", config.gcc_major)
         env = build_env(workspace, wrapper_dir, config.jobs)
-        log("✅ GCC wrapper setup complete.", compile_log)
+        log(f"✅ GCC wrapper setup complete at {wrapper_dir}", compile_log)
         divider(compile_log)
 
         log("🔄 Writing environment.sh", compile_log)
@@ -39,6 +39,7 @@ def compile_workspace() -> None:
         divider(compile_log)
 
         log(f"📦 Workspace root: {workspace.root}", compile_log)
+        log(f"📦 GCC {config.gcc_major}", compile_log)
         log(f"📦 WRF {config.versions['wrf']} | WPS {config.versions['wps']}", compile_log)
         divider(compile_log)
 

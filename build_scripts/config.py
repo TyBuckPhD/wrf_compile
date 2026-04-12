@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 import tomllib
@@ -26,6 +25,10 @@ DEFAULT_BUILD = {
     "download_geog": False,
 }
 
+DEFAULT_TOOLCHAIN = {
+    "gcc": 15,
+}
+
 
 @dataclass
 class Config:
@@ -33,6 +36,7 @@ class Config:
     versions: dict[str, str]
     jobs: int
     download_geog: bool
+    gcc_major: int
 
 
 @dataclass
@@ -57,6 +61,7 @@ def resolve_path(base: Path, raw: str) -> Path:
 def load_config(config_path: Path) -> Config:
     data = tomllib.loads(config_path.read_text())
     build = DEFAULT_BUILD | data.get("build", {})
+    toolchain = DEFAULT_TOOLCHAIN | data.get("toolchain", {})
     versions = DEFAULT_VERSIONS | data.get("versions", {})
     workspace_root = resolve_path(config_path.parent, data["workspace_root"])
     return Config(
@@ -64,6 +69,7 @@ def load_config(config_path: Path) -> Config:
         versions=versions,
         jobs=int(build["jobs"]),
         download_geog=bool(build["download_geog"]),
+        gcc_major=int(toolchain["gcc"]),
     )
 
 
@@ -80,17 +86,21 @@ def workspace_paths(root: Path) -> Workspace:
     )
 
 
-def latest_versioned_binary(bin_dir: Path, name: str) -> Path:
-    candidates = sorted(bin_dir.glob(f"{name}-*"), key=lambda path: int(path.name.split("-")[-1]))
-    return candidates[-1]
+def versioned_binary(bin_dir: Path, name: str, major: int) -> Path:
+    path = bin_dir / f"{name}-{major}"
+    if not path.exists():
+        raise FileNotFoundError(f"Missing Homebrew compiler: {path}")
+    return path
 
 
-def create_gcc_wrapper() -> Path:
+def create_gcc_wrapper(wrapper_dir: Path, gcc_major: int) -> Path:
     brew_prefix = subprocess.check_output(["brew", "--prefix", "gcc"], text=True).strip()
     bin_dir = Path(brew_prefix) / "bin"
-    wrapper_dir = Path(tempfile.mkdtemp(prefix="wrf-gcc-"))
+    wrapper_dir.mkdir(parents=True, exist_ok=True)
     for binary in ("gcc", "g++", "gfortran"):
-        (wrapper_dir / binary).symlink_to(latest_versioned_binary(bin_dir, binary))
+        target = wrapper_dir / binary
+        target.unlink(missing_ok=True)
+        target.symlink_to(versioned_binary(bin_dir, binary, gcc_major))
     return wrapper_dir
 
 
@@ -133,7 +143,7 @@ def build_env(workspace: Workspace, wrapper_dir: Path, jobs: int) -> dict[str, s
     return env
 
 
-def write_environment_script(repo_root: Path, workspace: Workspace, jobs: int) -> None:
+def write_environment_script(repo_root: Path, workspace: Workspace, jobs: int, gcc_major: int) -> None:
     env_path = workspace.dependencies / "environment.sh"
     env_path.write_text(
         "\n".join(
@@ -147,6 +157,8 @@ def write_environment_script(repo_root: Path, workspace: Workspace, jobs: int) -
                 f'export GRIB2="{workspace.dependencies / "grib2"}"',
                 f'export PNETCDF="{workspace.dependencies / "pnetcdf"}"',
                 f'export MPICH_DIR="{workspace.dependencies / "mpich"}"',
+                f'export GCC_WRAPPER_DIR="{workspace.build / "bin"}"',
+                f"export GCC_VERSION={gcc_major}",
                 "",
                 'export CFLAGS="-O2"',
                 'export FCFLAGS="-w -fallow-argument-mismatch -O2"',
@@ -163,7 +175,7 @@ def write_environment_script(repo_root: Path, workspace: Workspace, jobs: int) -
                 'export HDF5="${DIR}/netcdf"',
                 'export PHDF5="${DIR}/netcdf"',
                 "",
-                'export PATH="${MPICH_DIR}/bin:${NETCDF}/bin:${PATH}"',
+                'export PATH="${GCC_WRAPPER_DIR}:${MPICH_DIR}/bin:${NETCDF}/bin:${PATH}"',
                 'export DYLD_LIBRARY_PATH="${MPICH_DIR}/lib:${NETCDF}/lib:${PNETCDF}/lib:${GRIB2}/lib:${DYLD_LIBRARY_PATH:-}"',
                 "",
             ]
@@ -176,6 +188,7 @@ def ensure_workspace(repo_root: Path, config: Config) -> Workspace:
     for path in (
         workspace.root,
         workspace.build,
+        workspace.build / "bin",
         workspace.downloads,
         workspace.logs,
         workspace.dependencies,
@@ -185,5 +198,5 @@ def ensure_workspace(repo_root: Path, config: Config) -> Workspace:
         workspace.dependencies / "mpich",
     ):
         path.mkdir(parents=True, exist_ok=True)
-    write_environment_script(repo_root, workspace, config.jobs)
+    write_environment_script(repo_root, workspace, config.jobs, config.gcc_major)
     return workspace

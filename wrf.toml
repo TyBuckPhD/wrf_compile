@@ -1,5 +1,8 @@
 workspace_root = "/Users/tybuckingham/Developer/wrf"
 
+[toolchain]
+gcc = 15
+
 [build]
 jobs = 8
 download_geog = true

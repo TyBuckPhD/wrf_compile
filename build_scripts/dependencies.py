@@ -153,6 +153,9 @@ def build_dependencies(config: Config, workspace: Workspace, env: dict[str, str]
     divider(log_path)
 
     version = config.versions["pnetcdf"]
+    pnetcdf_env = mpi_env.copy()
+    if config.gcc_major >= 15:
+        pnetcdf_env["CFLAGS"] = "-std=gnu17 -O2"
     log(f"⏳ Downloading and building PnetCDF v{version}", log_path)
     source = download_and_extract(
         f"https://parallel-netcdf.github.io/Release/pnetcdf-{version}.tar.gz",
@@ -169,11 +172,11 @@ def build_dependencies(config: Config, workspace: Workspace, env: dict[str, str]
             "F77=mpifort",
         ],
         cwd=source,
-        env=mpi_env,
+        env=pnetcdf_env,
         log_path=dependencies_log,
     )
-    run(["make", "-j", str(config.jobs)], cwd=source, env=mpi_env, log_path=dependencies_log)
-    run(["make", "install"], cwd=source, env=mpi_env, log_path=dependencies_log)
+    run(["make", "-j", str(config.jobs)], cwd=source, env=pnetcdf_env, log_path=dependencies_log)
+    run(["make", "install"], cwd=source, env=pnetcdf_env, log_path=dependencies_log)
     shutil.rmtree(source)
     log(f"✅ PnetCDF was installed to: {workspace.dependencies / 'pnetcdf'}", log_path)
     divider(log_path)

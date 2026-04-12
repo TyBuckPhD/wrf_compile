@@ -122,8 +122,12 @@ def clone_repo(url: str, destination: Path, version: str, log_path: Path | None)
     if destination.exists():
         return False
     tag = version if version.startswith("v") else f"v{version}"
+    run(["git", "init", "--quiet", destination], log_path=log_path)
+    run(["git", "-C", destination, "remote", "add", "origin", url], log_path=log_path)
+    run(["git", "-C", destination, "fetch", "--quiet", "--depth", "1", "origin", "tag", tag], log_path=log_path)
     run(
-        ["git", "clone", "--quiet", "--branch", tag, "--depth", "1", "--recurse-submodules", url, destination],
+        ["git", "-C", destination, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"],
         log_path=log_path,
     )
+    run(["git", "-C", destination, "submodule", "update", "--init", "--recursive", "--depth", "1"], log_path=log_path)
     return True
