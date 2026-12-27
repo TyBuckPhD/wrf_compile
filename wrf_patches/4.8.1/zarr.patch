@@ -1,0 +1,311 @@
+diff --git a/Registry/Registry.EM_COMMON b/Registry/Registry.EM_COMMON
+index b31fdaec1f92cbc9f1dfbbfb36005fb821ae5db8..9a0735256f1420a28e5ccf04bd7175df14a181d3 100644
+--- a/Registry/Registry.EM_COMMON
++++ b/Registry/Registry.EM_COMMON
+@@ -2286,6 +2286,8 @@ rconfig   character  rst_inname        namelist,time_control		1  "wrfrst_d<domai
+ rconfig   character  rst_outname       namelist,time_control		1  "wrfrst_d<domain>_<date>"     -     "name of restrt outfile"   ""      ""
+ rconfig   logical write_input             namelist,time_control		1             .false. -    "write input data for 3dvar etc."              ""      ""
+ rconfig   logical write_restart_at_0h     namelist,time_control		1             .false. h    "write_restart_at_0h"              ""      ""
++rconfig character history_output_format namelist,time_control 1 "netcdf"
++rconfig character history_fields_filename namelist,time_control 1 "NONE_SPECIFIED"
+ rconfig   logical write_hist_at_0h_rst    namelist,time_control		1             .false. h    "write_hist_at_0h_rst" "T/F write hist at 0 h of restarted forecast"
+ rconfig   logical refresh_surface_at_0h_rst namelist,time_control       1             .false. h    "refresh_surface_at_0h_rst" "T/F write lead-zero history after the first surface physics call"
+ rconfig   logical forecast_start_rst namelist,time_control             1             .false. h    "forecast_start_rst" "T/F start new gust and storm diagnostic windows on restart"
+diff --git a/external/io_netcdf/wrf_io.F90 b/external/io_netcdf/wrf_io.F90
+index 8863e4e29f2735d01ecfc489ba75f733c34097b7..6648ae237f14c3e3dfb940b6222b9a3fb73c5306 100644
+--- a/external/io_netcdf/wrf_io.F90
++++ b/external/io_netcdf/wrf_io.F90
+@@ -94,6 +94,7 @@ module wrf_data
+     logical                               :: R4OnOutput
+     logical                               :: nofill
+     logical                               :: use_netcdf_classic
++    logical                               :: zarr_history = .false.
+   end type wrf_data_handle
+   type(wrf_data_handle),target            :: WrfDataHandles(WrfDataHandleMax)
+ end module wrf_data
+@@ -200,6 +201,8 @@ subroutine allocHandle(DataHandle,DH,Comm,Status)
+     endif
+   enddo
+   DH%Free      =.false.
++  DH%DimUnlimName = 'Time'
++  DH%zarr_history = .false.
+   DH%Comm      = Comm
+   DH%Write     =.false.
+   DH%first_operation  = .TRUE.
+@@ -367,6 +370,9 @@ subroutine GetTimeIndex(IO,DataHandle,DateStr,TimeIndex,Status)
+   integer                               :: VCount(2)
+   integer                               :: stat
+   integer                               :: i
++  integer                               :: year, month, day, hour, minute, second
++  integer                               :: month_shift, shifted_year, shifted_month, julian_day
++  double precision                      :: seconds_since_epoch
+ 
+   DH => WrfDataHandles(DataHandle)
+   call DateCheck(DateStr,Status)
+@@ -394,11 +400,20 @@ subroutine GetTimeIndex(IO,DataHandle,DateStr,TimeIndex,Status)
+     endif
+     DH%TimeIndex        = TimeIndex
+     DH%Times(TimeIndex) = DateStr
+-    VStart(1) = 1
+-    VStart(2) = TimeIndex
+-    VCount(1) = DateStrLen
+-    VCount(2) = 1
+-    stat = NF_PUT_VARA_TEXT(DH%NCID,DH%TimesVarID,VStart,VCount,DateStr)
++    if (DH%zarr_history) then
++      read(DateStr,'(I4,5(1X,I2))') year, month, day, hour, minute, second
++      month_shift = (14-month)/12
++      shifted_year = year + 4800 - month_shift
++      shifted_month = month + 12*month_shift - 3
++      julian_day = day + (153*shifted_month+2)/5 + 365*shifted_year + &
++                   shifted_year/4 - shifted_year/100 + shifted_year/400 - 32045
++      seconds_since_epoch = (julian_day-2440588)*86400.d0 + hour*3600 + minute*60 + second
++      stat = NF_PUT_VAR1_DOUBLE(DH%NCID,DH%TimesVarID,[TimeIndex],seconds_since_epoch)
++    else
++      VStart = [1, TimeIndex]
++      VCount = [DateStrLen, 1]
++      stat = NF_PUT_VARA_TEXT(DH%NCID,DH%TimesVarID,VStart,VCount,DateStr)
++    endif
+     call netcdf_err(stat,Status)
+     if(Status /= WRF_NO_ERR) then
+       write(msg,*) 'NetCDF error in ',__FILE__,', line', __LINE__ 
+@@ -1346,6 +1361,7 @@ SUBROUTINE ext_ncd_open_for_write_begin(FileName,Comm,IOComm,SysDepInfo,DataHand
+   endif
+   DH%TimeIndex = 0
+   DH%Times     = ZeroDate
++  DH%zarr_history = INDEX(FileName,'#mode=nczarr,file') > 0
+ #ifdef USE_NETCDF4_FEATURES
+ ! create_mode = IOR(nf_netcdf4, nf_classic_model)
+   if ( DH%use_netcdf_classic ) then
+@@ -1359,7 +1375,8 @@ SUBROUTINE ext_ncd_open_for_write_begin(FileName,Comm,IOComm,SysDepInfo,DataHand
+   else
+   create_mode = nf_netcdf4
+   stat = NF_CREATE(FileName, create_mode, DH%NCID)
+-  stat = NF_SET_CHUNK_CACHE(cache_size, cache_nelem, cache_preemption)
++  if (stat == NF_NOERR .and. .not. DH%zarr_history) &
++    stat = NF_SET_CHUNK_CACHE(cache_size, cache_nelem, cache_preemption)
+   endif
+ #else
+ #ifdef WRFIO_NCD_NO_LARGE_FILE_SUPPORT
+@@ -1376,6 +1393,7 @@ SUBROUTINE ext_ncd_open_for_write_begin(FileName,Comm,IOComm,SysDepInfo,DataHand
+   endif
+   DH%FileStatus  = WRF_FILE_OPENED_NOT_COMMITTED
+   DH%FileName    = trim(FileName)
++  if (DH%zarr_history) DH%DimUnlimName = 'time'
+   stat = NF_DEF_DIM(DH%NCID,DH%DimUnlimName,NF_UNLIMITED,DH%DimUnlimID)
+   call netcdf_err(stat,Status)
+   if(Status /= WRF_NO_ERR) then
+@@ -1390,6 +1408,15 @@ SUBROUTINE ext_ncd_open_for_write_begin(FileName,Comm,IOComm,SysDepInfo,DataHand
+     DH%DimNames  (i) = Buffer
+     DH%DimLengths(i) = NO_DIM
+   enddo
++  if (DH%zarr_history) then
++    stat = NF_DEF_VAR(DH%NCID,'time',NF_DOUBLE,1,[DH%DimUnlimID],DH%TimesVarID)
++    if (stat == NF_NOERR) stat = NF_PUT_ATT_TEXT(DH%NCID,DH%TimesVarID,'units', &
++      LEN('seconds since 1970-01-01 00:00:00'),'seconds since 1970-01-01 00:00:00')
++    if (stat == NF_NOERR) stat = NF_PUT_ATT_TEXT(DH%NCID,DH%TimesVarID,'calendar', &
++      19,'proleptic_gregorian')
++    call netcdf_err(stat,Status)
++    return
++  endif
+   DH%DimNames(1) = 'DateStrLen'
+   stat = NF_DEF_DIM(DH%NCID,DH%DimNames(1),DateStrLen,DH%DimIDs(1))
+   call netcdf_err(stat,Status)
+@@ -1482,6 +1509,18 @@ SUBROUTINE ext_ncd_open_for_write_commit(DataHandle, Status)
+     call wrf_debug ( WARN , TRIM(msg))
+     return
+   endif
++  if (DH%zarr_history) then
++    ! NCZarr applies custom chunks reliably after reopening the defined store.
++    stat = NF_CLOSE(DH%NCID)
++    if (stat == NF_NOERR) stat = NF_OPEN(DH%FileName,NF_WRITE,DH%NCID)
++    if (stat == NF_NOERR) stat = NF_INQ_VARID(DH%NCID,'time',DH%TimesVarID)
++    do i = 1,DH%NumVars
++      if (stat /= NF_NOERR) exit
++      stat = NF_INQ_VARID(DH%NCID,DH%VarNames(i),DH%VarIDs(i))
++    enddo
++    call netcdf_err(stat,Status)
++    if (Status /= WRF_NO_ERR) return
++  endif
+   DH%FileStatus  = WRF_FILE_OPENED_FOR_WRITE
+   DH%first_operation  = .TRUE.
+   return
+@@ -2679,7 +2718,7 @@ endif
+        return
+      endif
+ 
+-      stat = NF_DEF_VAR_DEFLATE(NCID, VarID, 1, 1, compression_level)
++      stat = NF_DEF_VAR_DEFLATE(NCID, VarID, MERGE(0,1,DH%zarr_history), 1, compression_level)
+       call netcdf_err(stat,Status)
+       if(Status /= WRF_NO_ERR) then
+          write(msg,*) 'ext_ncd_write_field: NetCDF def compression  error for ',TRIM(VarName),' in ',__FILE__,', line', __LINE__
+diff --git a/frame/module_domain.F b/frame/module_domain.F
+index 97091e043c65de38d0b9c69b9f73fd284d2cf46b..381b53998e56cadfe06611b22b0d28bed010edb3 100644
+--- a/frame/module_domain.F
++++ b/frame/module_domain.F
+@@ -1220,6 +1220,73 @@ CONTAINS
+       
+    END SUBROUTINE modify_io_masks1
+ 
++   SUBROUTINE select_history_fields(grid)
++     USE, INTRINSIC :: iso_fortran_env, ONLY: iostat_end
++     USE module_streams, ONLY: first_history
++     TYPE(domain), INTENT(INOUT) :: grid
++     TYPE(fieldlist), POINTER :: field
++     CHARACTER(256) :: filename, line
++     CHARACTER(256) :: names(256)
++     LOGICAL :: found(SIZE(names))
++     INTEGER :: unit, status, count, comment, tracer, name_length, i
++
++     CALL nl_get_history_fields_filename(1, filename)
++     IF (filename == 'NONE_SPECIFIED') RETURN
++     OPEN(NEWUNIT=unit, FILE=TRIM(filename), STATUS='OLD', ACTION='READ', IOSTAT=status)
++     IF (status /= 0) CALL wrf_error_fatal('Cannot open history field list: '//TRIM(filename))
++     count = 0
++     DO
++       READ(unit, '(A)', IOSTAT=status) line
++       IF (status == iostat_end) EXIT
++       IF (status /= 0) CALL wrf_error_fatal('Cannot read history field list: '//TRIM(filename))
++       comment = INDEX(line, '#')
++       IF (comment > 0) line(comment:) = ''
++       line = ADJUSTL(line)
++       IF (line == '') CYCLE
++       IF (count == SIZE(names)) CALL wrf_error_fatal('Too many names in history field list')
++       count = count + 1
++       CALL change_to_lower_case(line, names(count))
++     ENDDO
++     CLOSE(unit)
++     IF (count == 0) CALL wrf_error_fatal('Empty history field list: '//TRIM(filename))
++
++     found = .FALSE.
++     field => grid%head_statevars%next
++     DO WHILE (ASSOCIATED(field))
++       IF (field%Ndim == 4 .AND. field%scalar_array) THEN
++         DO tracer = PARAM_FIRST_SCALAR, field%num_table(grid%id)
++           CALL select_field(field%dname_table(grid%id,tracer), field%streams_table(grid%id,tracer)%stream)
++         ENDDO
++       ELSE
++         name_length = LEN_TRIM(field%DataName)
++         IF (field%Ntl > 0) name_length = name_length - 2
++         CALL select_field(field%DataName(:name_length), field%streams)
++       ENDIF
++       field => field%next
++     ENDDO
++     DO i = 1, count
++       IF (.NOT. found(i)) CALL wrf_error_fatal('Unknown history field: '//TRIM(names(i)))
++     ENDDO
++
++   CONTAINS
++     SUBROUTINE select_field(data_name, streams)
++       CHARACTER(*), INTENT(IN) :: data_name
++       INTEGER, INTENT(INOUT) :: streams(:)
++       CHARACTER(256) :: name
++       LOGICAL :: matches(SIZE(names))
++
++       CALL change_to_lower_case(data_name, name)
++       matches(:count) = names(:count) == name
++       found(:count) = found(:count) .OR. matches(:count)
++       IF (ANY(matches(:count)) .OR. name == 'xlat' .OR. name == 'xlong' .OR. &
++           name == 'sinalpha' .OR. name == 'cosalpha') THEN
++         CALL set_mask(streams, first_history - 1)
++       ELSE
++         CALL reset_mask(streams, first_history - 1)
++       ENDIF
++     END SUBROUTINE select_field
++   END SUBROUTINE select_history_fields
++
+    SUBROUTINE warn_me_or_set_mask (id, istrm, lineno, strmtyp_int, count_em, op, &
+                                    strmtyp_name, dname, fname, lookee,      &
+                                    p_stream, mess, found, you_warned_me2)
+diff --git a/share/mediation_integrate.F b/share/mediation_integrate.F
+index 6dea88c3cfe7c31f3524da36d06ebd0d138d65be..b26096a8c57b4ab2e0d44b5fef93482a6774b8d9 100644
+--- a/share/mediation_integrate.F
++++ b/share/mediation_integrate.F
+@@ -1266,6 +1266,7 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+    CHARACTER*256                          :: fname, n2
+    CHARACTER (LEN=256)                    :: message
+    INTEGER                                :: ierr
++   LOGICAL                                :: zarr_history
+ #if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
+    INTEGER :: diagnostic_stream
+    LOGICAL :: new_radar_volume
+@@ -1286,6 +1287,22 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+ 
+    IF ( .NOT. grid%active_this_task ) RETURN
+ 
++   IF (stream /= HISTORY_ALARM .AND. config_flags%history_fields_filename /= 'NONE_SPECIFIED') RETURN
++   SELECT CASE (config_flags%history_output_format)
++   CASE ('netcdf')
++     zarr_history = .FALSE.
++   CASE ('zarr')
++     zarr_history = .TRUE.
++     IF (stream /= HISTORY_ALARM) RETURN
++     IF (config_flags%history_fields_filename == 'NONE_SPECIFIED') &
++       CALL wrf_error_fatal('Zarr history requires history_fields_filename')
++     IF (config_flags%io_form_history /= 2) CALL wrf_error_fatal('Zarr history requires io_form_history=2')
++     IF (config_flags%gust10_stream /= 0 .OR. config_flags%convective_diag_stream /= 0) &
++       CALL wrf_error_fatal('Zarr history requires gust and convective diagnostics on stream 0')
++   CASE DEFAULT
++     CALL wrf_error_fatal('history_output_format must be netcdf or zarr')
++   END SELECT
++
+    IF ( wrf_dm_on_monitor() ) THEN
+      CALL start_timing
+    END IF
+@@ -1331,7 +1348,9 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+        CALL open_hist_w( grid, config_flags, stream, HISTORY_ALARM, &
+                          config_flags%history_outname, grid%oid,    &
+                          output_history, fname, n2, ierr )
++       IF (zarr_history .AND. ierr /= 0) CALL wrf_error_fatal('Cannot open Zarr history')
+        CALL output_history ( grid%oid, grid , config_flags , ierr )
++       IF (zarr_history .AND. ierr /= 0) CALL wrf_error_fatal('Cannot write Zarr history')
+ 
+ ! registry-generated selections and calls top open_hist_w for aux streams
+ #include "med_hist_out_opens.inc"
+@@ -1345,7 +1364,7 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+ 
+    SELECT CASE( stream )
+      CASE ( HISTORY_ALARM )
+-       IF ( grid%nframes(stream) >= config_flags%frames_per_outfile ) THEN
++       IF ( .NOT. zarr_history .AND. grid%nframes(stream) >= config_flags%frames_per_outfile ) THEN
+ write(0,*)__FILE__,__LINE__,trim(n2)
+ write(0,*)__FILE__,__LINE__,' grid%id ',grid%id,' grid%oid ',grid%oid
+          CALL close_dataset ( grid%oid , config_flags , n2 ) 
+@@ -1947,6 +1966,8 @@ SUBROUTINE open_hist_w ( grid , config_flags, stream, alarm_id, &
+    INTEGER                                :: stream_l, rc, gust_alarm, convection_alarm
+    CHARACTER (LEN=256)                    :: message
+    CHARACTER*80                           :: timestr
++   CHARACTER(256)                         :: cwd
++   CHARACTER(2)                           :: domain_label
+    TYPE(WRFU_Time)                        :: ST,CT
+    LOGICAL                                :: adjust
+ 
+@@ -2000,8 +2021,14 @@ SUBROUTINE open_hist_w ( grid , config_flags, stream, alarm_id, &
+ ! end RASM Climate Diagnostics
+ !----------------------------------------------------------------------
+ #endif
+-   CALL construct_filename2a ( fname , hist_outname, &
+-                               grid%id , 2 , timestr )
++   IF (stream == HISTORY_ALARM .AND. config_flags%history_output_format == 'zarr') THEN
++     CALL GETCWD(cwd, ierr)
++     IF (ierr /= 0 .OR. LEN_TRIM(cwd) + 36 > 255) CALL wrf_error_fatal('Invalid Zarr history directory')
++     WRITE(domain_label, '(I2.2)') grid%id
++     fname = 'file://'//TRIM(cwd)//'/d'//domain_label//'.zarr#mode=nczarr,file'
++   ELSE
++     CALL construct_filename2a ( fname , hist_outname, grid%id , 2 , timestr )
++   ENDIF
+    stream_l = stream-auxhist1_only+1
+    IF ( stream .EQ. history_only ) THEN
+      WRITE(n2,'("DATASET=HISTORY")')
+diff --git a/share/output_wrf.F b/share/output_wrf.F
+index 050c06a68560b093f8eeaec578b4f81ec80ff7ab..bc09633a6fbe669be82634a16238a0e597b825d3 100644
+--- a/share/output_wrf.F
++++ b/share/output_wrf.F
+@@ -128,6 +128,8 @@
+     io_form = io_form_for_stream( switch )
+ 
+     dryrun       = ( filestate .EQ. WRF_FILE_OPENED_NOT_COMMITTED )
++    IF (switch == history_only .AND. (dryrun .OR. config_flags%iofields_filename /= 'NONE_SPECIFIED')) &
++      CALL select_history_fields(grid)
+ 
+     WRITE(wrf_err_message,*)'output_wrf: dryrun = ',dryrun
+     CALL wrf_debug( 300 , wrf_err_message )
