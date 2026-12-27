@@ -1,0 +1,128 @@
+diff --git a/dyn_em/module_bc_em.F b/dyn_em/module_bc_em.F
+index 9fe5297..b281c9b 100644
+--- a/dyn_em/module_bc_em.F
++++ b/dyn_em/module_bc_em.F
+@@ -263,6 +263,123 @@ CONTAINS
+                                ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
+                                its,ite, jts,jte, kts,kte )
+ 
++! Optional external-mode relaxation of the normal momentum tendency.
++! WRFDA+S A uses one tile per MPI rank. A profile alone never activates it.
++if (config_flags%specified .and. .not. config_flags%nested) then
++ block
++   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
++   integer, parameter :: nz=49
++   real(8), save :: shape_ext(nz), thickness(nz), extra
++   logical, save :: checked=.false., enabled=.false.
++   integer, save :: nt=0, audit
++   real, allocatable :: relax_only(:,:,:)
++   real(8) :: mface, md(nz), coeff, projection(nz), norm2
++   integer :: io, axis, normal, tangent, count_ext, last_i, last_j
++   character(len=80) :: fn, switch
++   if (.not.checked) then
++      switch = ' '
++      call get_environment_variable('WRF_D01_ABSORPTION', switch, status=io)
++      if (io<0 .or. io>1) error stop 'Cannot read WRF_D01_ABSORPTION'
++      if (io==0) then
++         select case (trim(switch))
++         case ('1')
++            enabled=.true.
++         case ('0','')
++            enabled=.false.
++         case default
++            error stop 'WRF_D01_ABSORPTION must be 0 or 1'
++         end select
++      end if
++      if (enabled) then
++         if (kts/=1 .or. kde-1/=nz .or. kte<nz .or. spec_bdy_width/=5 .or. spec_zone/=1 .or. relax_zone/=4) &
++            error stop 'Unexpected D01 boundary geometry'
++         open(newunit=io,file='absorption.dat',action='read',status='old')
++         read(io,*) extra
++         do k=1,nz
++            read(io,*) shape_ext(k),thickness(k)
++         end do
++         read(io,*,iostat=axis) switch
++         close(io)
++         if (axis>=0) error stop 'Too many layers in boundary profile'
++         if (.not.ieee_is_finite(extra) .or. .not.all(ieee_is_finite(thickness)) .or. &
++             .not.all(ieee_is_finite(shape_ext))) error stop 'Nonfinite boundary profile'
++         if (minval(thickness)<=0 .or. extra<=0 .or. shape_ext(1)/=1d0) error stop 'Invalid boundary profile'
++         write(fn,'("absorption_",i0,"_",i0,".log")') its,jts
++         open(newunit=audit,file=trim(fn),action='write',status='new')
++      end if
++      checked=.true.
++   end if
++   if (enabled) then
++      nt=nt+1
++      count_ext=0
++      norm2=0d0
++      allocate(relax_only(ims:ime,kms:kme,jms:jme))
++      do axis=1,2
++         ! Re-evaluate the native direct and Laplacian terms on a zero RHS.
++         relax_only=0.
++         if (axis==1) then
++           CALL relax_bdytend ( ru, relax_only,             &
++                               u_bxs,u_bxe,u_bys,u_bye,u_btxs,u_btxe,u_btys,u_btye, &
++                               'u'        , config_flags, &
++                               spec_bdy_width, spec_zone, relax_zone, &
++                               dtbc, fcx, gcx,             &
++                               ids,ide, jds,jde, kds,kde,  & ! domain dims
++                               ims,ime, jms,jme, kms,kme,  & ! memory dims
++                               ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
++                               its,ite, jts,jte, kts,kte )
++            last_i=ide
++            last_j=jde-1
++         else
++           CALL relax_bdytend ( rv, relax_only,             &
++                               v_bxs,v_bxe,v_bys,v_bye,v_btxs,v_btxe,v_btys,v_btye, &
++                               'v'        , config_flags, &
++                               spec_bdy_width, spec_zone, relax_zone, &
++                               dtbc, fcx, gcx,             &
++                               ids,ide, jds,jde, kds,kde,  & ! domain dims
++                               ims,ime, jms,jme, kms,kme,  & ! memory dims
++                               ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
++                               its,ite, jts,jte, kts,kte )
++            last_i=ide-1
++            last_j=jde
++         end if
++         do j=jts,min(jte,last_j)
++            do i=its,min(ite,last_i)
++               if (axis==1) then
++                  normal=min(i-ids,last_i-i)
++                  tangent=min(j-jds,last_j-j)
++                  if (normal>=tangent .or. normal<1 .or. normal>3) cycle
++                  mface=0.5d0*(dble(mut(i,j))+mut(i-1,j))
++               else
++                  normal=min(j-jds,last_j-j)
++                  tangent=min(i-ids,last_i-i)
++                  if (normal>tangent .or. normal<1 .or. normal>3) cycle
++                  mface=0.5d0*(dble(mut(i,j))+mut(i,j-1))
++               end if
++               md=c1h(1:nz)*mface+c2h(1:nz)
++               if (minval(md)<=0.d0) error stop 'Invalid hybrid layer mass'
++               ! Map factor cancels between decoupling and recoupling in each column.
++               coeff=extra*sum(thickness*shape_ext*relax_only(i,1:nz,j))/sum(thickness*md*shape_ext**2)
++               projection=coeff*md*shape_ext
++               if (axis==1) then
++                  ru_tendf(i,1:nz,j)=ru_tendf(i,1:nz,j)+real(projection)
++               else
++                  rv_tendf(i,1:nz,j)=rv_tendf(i,1:nz,j)+real(projection)
++               end if
++               count_ext=count_ext+1
++               norm2=norm2+coeff**2
++               if (nt==1) write(audit,*) 'F',axis,i,j,mface,coeff
++            end do
++         end do
++      end do
++      deallocate(relax_only)
++      if (.not.ieee_is_finite(norm2)) error stop 'Nonfinite projected tendency'
++      write(audit,*) 'S',nt,count_ext,norm2
++      flush(audit)
++   end if
++ end block
++end if
++
++
+ ! rfield will be calculated beyond tile limits because relax_bdytend
+ !   requires a 5-point stencil, and this avoids need for inter-tile/patch
+ !   communication here

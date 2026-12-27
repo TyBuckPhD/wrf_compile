@@ -1,0 +1,1352 @@
+diff --git a/Registry/Registry.EM_COMMON b/Registry/Registry.EM_COMMON
+index 67ce2e2..b31fdae 100644
+--- a/Registry/Registry.EM_COMMON
++++ b/Registry/Registry.EM_COMMON
+@@ -1610,6 +1610,11 @@ state    real  SNOWNCV          ij      misc        1         -      r        "S
+ state    real  GRAUPELNCV       ij      misc        1         -      r        "GRAUPELNCV"            "TIME-STEP NONCONVECTIVE GRAUPEL"                         "mm"
+ state    real  HAILNCV          ij      misc        1         -      r        "HAILNCV"               "TIME-STEP NONCONVECTIVE HAIL"                            "mm"
+ state    real  refl_10cm       ikj      dyn_em      1         -      hdu      "refl_10cm"             "Radar reflectivity (lamda = 10 cm)"  "dBZ"
++state    real  refl_composite  ij       misc        1         -      rh       "REFL_COMPOSITE"        "Instantaneous column maximum 10 cm radar reflectivity" "dBZ"
++state    real    refl_m10c          ij misc 1 - rh "REFL_M10C" "10 CM REFLECTIVITY AT THE LOWEST -10 C ISOTHERM" "dBZ"
++state    integer refl_m10c_step     -  misc - - r  "REFL_M10C_STEP" "DOMAIN TIMESTEP OF SAVED -10 C REFLECTIVITY" "1"
++state    integer refl_composite_step -  misc        -         -      r        "REFL_COMPOSITE_STEP"   "Domain timestep of the saved composite, zero if unavailable" "1"
++state    integer refl_volume_step    -  misc        -         -      -        "REFL_VOLUME_STEP"      "Domain timestep of the full radar volume, zero if unavailable" "1"
+ state    real  mskf_refl_10cm  ikj      dyn_em      1         -      hdu      "mskf_refl_10cm"        "Full Radar reflectivity (lamda = 10 cm)"  "dBZ"
+ state    real    th_old          ikj      misc        1         -      rusd        "TH_OLD"              "Old Value of Th"   "K"
+ state    real    qv_old          ikj      misc        1         -      rusd        "QV_OLD"              "Old Value of qv"   "kg kg-1"
+@@ -2109,6 +2114,69 @@ state    real    GRPL_COLINT      ij     misc        1         -     -
+ state    real    HAIL_MAXK1       ij     misc        1         -      rh02       "HAIL_MAXK1"     "MAX HAIL DIAMETER K=1"   "m"
+ state    real    HAIL_MAX2D       ij     misc        1         -      rh02       "HAIL_MAX2D"     "MAX HAIL DIAMETER ENTIRE COLUMN"   "m"
+ 
++# Paired 10 m wind and gust vectors at their respective speed maxima. Keep both windows in restart files.
++state    real    gust10_max       ij     misc        1         -      rh         "GUST10_MAX"     "ESTIMATED MAXIMUM 10 M GUST OVER COMPLETED DIAGNOSTIC WINDOW"  "m s-1"
++state    real    gust10_pending   ij     misc        1         -      r          "GUST10_PENDING" "ESTIMATED MAXIMUM 10 M GUST IN OPEN DIAGNOSTIC WINDOW"         "m s-1"
++state    real    gust10_precip_dt -     misc        -         -      r          "GUST10_PRECIP_DT" "TIMESTEP OF THE PRECEDING PRECIPITATION SAMPLE" "s"
++state    real    u10_at_max       ij     misc        1         -      rh          "U10_AT_MAX"    "GRID-RELATIVE U AT THE 10 M WIND SPEED MAXIMUM"                  "m s-1"
++state    real    v10_at_max       ij     misc        1         -      rh          "V10_AT_MAX"    "GRID-RELATIVE V AT THE 10 M WIND SPEED MAXIMUM"                  "m s-1"
++state    real    gustu10          ij     misc        1         -      rh          "GUSTU10"       "GRID-RELATIVE U AT THE ESTIMATED 10 M GUST SPEED MAXIMUM"        "m s-1"
++state    real    gustv10          ij     misc        1         -      rh          "GUSTV10"       "GRID-RELATIVE V AT THE ESTIMATED 10 M GUST SPEED MAXIMUM"        "m s-1"
++state    real    u10_at_max_pending ij   misc        1         -      r          "U10_AT_MAX_PENDING" "GRID-RELATIVE U AT THE OPEN WIND SPEED MAXIMUM"             "m s-1"
++state    real    v10_at_max_pending ij   misc        1         -      r          "V10_AT_MAX_PENDING" "GRID-RELATIVE V AT THE OPEN WIND SPEED MAXIMUM"             "m s-1"
++state    real    gustu10_pending  ij     misc        1         -      r          "GUSTU10_PENDING" "GRID-RELATIVE U AT THE OPEN GUST SPEED MAXIMUM"                "m s-1"
++state    real    gustv10_pending  ij     misc        1         -      r          "GUSTV10_PENDING" "GRID-RELATIVE V AT THE OPEN GUST SPEED MAXIMUM"                "m s-1"
++
++# Instantaneous parcel diagnostics sampled only at their history stream writes.
++state    real    sbcape               ij    misc  1  -  h  "SBCAPE"              "SURFACE-BASED CAPE"                     "J kg-1"
++state    real    sbcin                ij    misc  1  -  h  "SBCIN"               "SURFACE-BASED CIN (SIGNED)"             "J kg-1"
++state    real    lcl                  ij    misc  1  -  h  "LCL"                 "100 HPA MIXED-LAYER LIFTING CONDENSATION LEVEL HEIGHT AGL" "m"
++state    real    lfc                  ij    misc  1  -  h  "LFC"                 "100 HPA MIXED-LAYER LEVEL OF FREE CONVECTION HEIGHT AGL"   "m"
++dimspec  rainslot 2 namelist=precip_slots z precip_slots
++state    real    precip_ring i{rainslot}j misc 1 - r "PRECIP_RING" "DOMAIN TIMESTEP PRECIPITATION RING" "mm"
++state    integer precip_steps - misc - - r "PRECIP_STEPS" "VALID STEPS SINCE PRECIPITATION BUFFER START" "1"
++state    real    precip_dt    - misc - - r "PRECIP_DT" "PRECIPITATION BUFFER TIMESTEP" "s"
++state    real    precip_1h   ij misc 1 - h "PRECIP_1H" "TOTAL PRECIPITATION IN THE PRECEDING HOUR" "mm"
++state    real    conv_1km    ij misc 1 - h "CONV_1KM" "DEPTH MEAN HORIZONTAL WIND CONVERGENCE IN LOWEST 1 KM AGL" "s-1"
++state    real    mlcape               ij    misc  1  -  h  "MLCAPE"              "100 HPA MIXED-LAYER CAPE"                 "J kg-1"
++state    real    mlcin                ij    misc  1  -  h  "MLCIN"               "100 HPA MIXED-LAYER CIN (SIGNED)"          "J kg-1"
++state    real    mucape               ij    misc  1  -  h  "MUCAPE"              "300 HPA MAXIMUM CAPE PARCEL CAPE"       "J kg-1"
++state    real    mucin                ij    misc  1  -  h  "MUCIN"               "300 HPA MAXIMUM CAPE PARCEL CIN"        "J kg-1"
++state    real    mu_cape_mixed_phase  ij    misc  1  -  -  "MU_CAPE_MIXED_PHASE" "MU PARCEL CAPE BETWEEN -10 AND -30 C"      "J kg-1"
++state    real    ml_lcl                 ij    misc  1  -  -  "ML_LCL"  "ML PARCEL LIFTING CONDENSATION LEVEL HEIGHT AGL"  "m"
++state    real    ml_lcl_p               ij    misc  1  -  -  "ML_LCL_P"  "ML PARCEL LIFTING CONDENSATION LEVEL PRESSURE"  "hPa"
++state    real    ml_lfc                 ij    misc  1  -  -  "ML_LFC"  "ML PARCEL LEVEL OF FREE CONVECTION HEIGHT AGL"  "m"
++state    real    ml_lfc_p               ij    misc  1  -  -  "ML_LFC_P"  "ML PARCEL LEVEL OF FREE CONVECTION PRESSURE"  "hPa"
++state    real    ml_el                  ij    misc  1  -  -  "ML_EL"  "ML PARCEL HIGHEST EQUILIBRIUM LEVEL HEIGHT AGL"  "m"
++state    real    ml_el_p                ij    misc  1  -  -  "ML_EL_P"  "ML PARCEL HIGHEST EQUILIBRIUM LEVEL PRESSURE"  "hPa"
++state    real    mu_lcl                 ij    misc  1  -  -  "MU_LCL"  "MU PARCEL LIFTING CONDENSATION LEVEL HEIGHT AGL"  "m"
++state    real    mu_lcl_p               ij    misc  1  -  -  "MU_LCL_P"  "MU PARCEL LIFTING CONDENSATION LEVEL PRESSURE"  "hPa"
++state    real    mu_lfc                 ij    misc  1  -  -  "MU_LFC"  "MU PARCEL LEVEL OF FREE CONVECTION HEIGHT AGL"  "m"
++state    real    mu_lfc_p               ij    misc  1  -  -  "MU_LFC_P"  "MU PARCEL LEVEL OF FREE CONVECTION PRESSURE"  "hPa"
++state    real    mu_el                  ij    misc  1  -  -  "MU_EL"  "MU PARCEL HIGHEST EQUILIBRIUM LEVEL HEIGHT AGL"  "m"
++state    real    mu_el_p                ij    misc  1  -  -  "MU_EL_P"  "MU PARCEL HIGHEST EQUILIBRIUM LEVEL PRESSURE"  "hPa"
++state    real    mu_source_p            ij    misc  1  -  -  "MU_SOURCE_P"  "PRESSURE OF MAXIMUM CAPE PARCEL SOURCE"  "hPa"
++state    real    k_index              ij    misc  1  -  h  "K_INDEX"             "GEORGE K INDEX (850/700/500 HPA)"          "degC"
++state    integer storm_risk_level     ij    misc  1  -  h  "STORM_RISK"          "INSTANTANEOUS THUNDERSTORM RISK (0=NONE, 1=LOW, 2=MODERATE, 3=HIGH, -1=MISSING)" "1"
++state    integer risk_parcel          ij    misc  1  -  h  "RISK_PARCEL"         "STORM RISK SOURCE (-1=MISSING, 0=NONE, 1=100 HPA ML, 2=SURFACE, 3=NATIVE LEVEL)" "1"
++state    real    risk_source_p        ij    misc  1  -  h  "RISK_SOURCE_P"       "STORM RISK PARCEL LAUNCH PRESSURE" "hPa"
++state    real    risk_cape            ij    misc  1  -  h  "RISK_CAPE"           "STORM RISK PARCEL REACHABLE CAPE" "J kg-1"
++state    real    risk_cin             ij    misc  1  -  h  "RISK_CIN"            "STORM RISK PARCEL SIGNED CIN" "J kg-1"
++state    real    risk_cape_mixed      ij    misc  1  -  h  "RISK_CAPE_MIXED"     "STORM RISK PARCEL REACHABLE CAPE FROM -10 TO -30 DEG C" "J kg-1"
++state    real    risk_shear_6km       ij    misc  1  -  h  "RISK_SHEAR_6KM"      "STORM RISK BULK WIND SHEAR FROM 10 M TO 6 KM AGL" "m s-1"
++state    real    bunkers_u             ij misc 1 - h "BUNKERS_U" "CYCLONIC BUNKERS MOTION, GRID X" "m s-1"
++state    real    bunkers_v             ij misc 1 - h "BUNKERS_V" "CYCLONIC BUNKERS MOTION, GRID Y" "m s-1"
++state    real    effective_base        ij misc 1 - h "EFFECTIVE_BASE" "EFFECTIVE INFLOW BASE AGL" "m"
++state    real    effective_top         ij misc 1 - h "EFFECTIVE_TOP" "EFFECTIVE INFLOW TOP AGL" "m"
++state    real    effective_shear       ij misc 1 - h "EFFECTIVE_SHEAR" "EFFECTIVE BULK WIND DIFFERENCE" "m s-1"
++state    real    effective_srh         ij misc 1 - h "EFFECTIVE_SRH" "SIGNED EFFECTIVE STORM RELATIVE HELICITY" "m2 s-2"
++state    integer storm_initiation      ij misc 1 - h "STORM_INITIATION" "INITIATION (0=NEGLIGIBLE, 1=LOW, 2=MODERATE, 3=HIGH, -1=MISSING)" "1"
++state    integer storm_intensity       ij misc 1 - h "STORM_INTENSITY" "CONDITIONAL MODE (0=NONE, 1=PULSE, 2=ORGANISED, 3=SUPERCELL FAVOURABLE, -1=MISSING)" "1"
++state    integer storm_conditional     ij misc 1 - h "STORM_CONDITIONAL" "CONDITIONAL MODERATE STORM RISK (0=NO, 1=YES, -1=MISSING)" "1"
++state    integer outlook_conditional   ij misc 1 - h "OUTLOOK_CONDITIONAL" "CONDITIONAL MODERATE REGIONAL OUTLOOK (0=NO, 1=YES, -1=MISSING)" "1"
++state    real    storm_outlook_score  ij    misc  1  -  h  "STORM_OUTLOOK"       "REGIONAL THUNDERSTORM OUTLOOK SCORE, CONTOURS AT 0.5, 1.5, 2.5" "1"
++state    integer storm_clean_sample   ij    misc  1  -  r  "STORM_CLEAN_V2"  "LAST CLEAN V2 SAMPLE, ENCODED TIME, TIER AND CONDITIONAL FLAG" "1"
++
+ state   real    max_cfl         -       misc        1         -     -       "max_cfl"           "maximum CFL value in grid at a time" "-"
+ 
+ state   real  prec_acc_c       ij       misc        1         -     rhdu     "prec_acc_c"       "ACCUMULATED CUMULUS PRECIPITATION OVER prec_acc_dt PERIODS OF TIME"       "mm"
+@@ -2219,6 +2287,8 @@ rconfig   character  rst_outname       namelist,time_control		1  "wrfrst_d<domai
+ rconfig   logical write_input             namelist,time_control		1             .false. -    "write input data for 3dvar etc."              ""      ""
+ rconfig   logical write_restart_at_0h     namelist,time_control		1             .false. h    "write_restart_at_0h"              ""      ""
+ rconfig   logical write_hist_at_0h_rst    namelist,time_control		1             .false. h    "write_hist_at_0h_rst" "T/F write hist at 0 h of restarted forecast"
++rconfig   logical refresh_surface_at_0h_rst namelist,time_control       1             .false. h    "refresh_surface_at_0h_rst" "T/F write lead-zero history after the first surface physics call"
++rconfig   logical forecast_start_rst namelist,time_control             1             .false. h    "forecast_start_rst" "T/F start new gust and storm diagnostic windows on restart"
+ rconfig   logical adjust_output_times     namelist,time_control         1             .false. -    "adjust_output_times"
+ rconfig   logical adjust_input_times      namelist,time_control         1             .false. -    "adjust_input_times"
+ 
+@@ -2227,6 +2297,8 @@ rconfig   logical nocolons                namelist,time_control         1
+ rconfig   logical cycling                 namelist,time_control         1             .false. -    "true for cycling (using wrfout file as input data)"
+ rconfig   integer output_diagnostics      namelist,time_control         1              0
+ rconfig   integer nwp_diagnostics         namelist,time_control         1              0
++rconfig   integer convective_diag_stream namelist,time_control max_domains  0  rh  "convective_diag_stream" "0=main history; positive=auxiliary history stream number" ""
++rconfig   integer gust10_stream           namelist,time_control         max_domains    0      rh    "gust10_stream"  "History stream number defining the wind and gust accumulation window"  ""
+ rconfig   logical output_ready_flag       namelist,time_control         1             .false. -    "drop a flag called wrfoutReady_d<domain>_<date> after history write" "" ""
+ rconfig   logical force_use_old_data      namelist,time_control         1             .false. -    "T=use v3 input data, F=only use v4 data" "" ""
+ 
+@@ -2417,8 +2489,17 @@ rconfig   real    rmax                 namelist,tc     	max_bogus      -999.   i
+ rconfig   real    vmax_ratio           namelist,tc      max_bogus      -999.   irh    "vmax_ratio"  ""  ""
+ rconfig   real    rankine_lid          namelist,tc      1              -999.   irh    "top pressure limit for the tc bogus scheme"
+ 
++# Diagnostic switches. The internal -1 default allows legacy physics settings to supply the value.
++rconfig   integer gusts      namelist,diagnostics  max_domains  -1  rh  "gusts"      "0=off, 1=10 m wind and gust peaks"  ""
++rconfig   integer convection namelist,diagnostics  max_domains  -1  rh  "convection" "0=off, 1=parcel diagnostics and K-index"  ""
++rconfig   integer precip_slots derived 1 1 - "precip_slots" "Capacity of the rolling hour buffer" ""
++rconfig   integer storm_risk namelist,diagnostics  max_domains   0  rh  "storm_risk" "0=off, 1=storm risk outlook" ""
++rconfig   integer storm_outlook namelist,diagnostics max_domains 0 rh "storm_outlook" "0=off, 1=regional storm outlook on main history" ""
++
+ # Physics
+ rconfig   character  physics_suite        namelist,physics      1           "none" rh "Physics suite selection" "physics suite to use for all domains: CONUS, tropical, or none" "character string"
++rconfig   integer convective_diag_opt    namelist,physics      max_domains  0  rh  "convective_diag_opt"    "0=off; 1=instantaneous parcel and K-index diagnostics"    ""
++rconfig   integer gust10_opt              namelist,physics      max_domains  0      rh    "gust10_opt"  "0=off, 1=10 m gust diagnostic"  ""
+ rconfig   logical  force_read_thompson   namelist,physics      1           .false.
+ rconfig   logical  write_thompson_tables   namelist,physics     1           .true.
+ rconfig   logical  write_thompson_mp38table   namelist,physics     1           .false.
+@@ -3118,7 +3199,7 @@ package   nssl_ssati_out  nssl_ssat_output==2          -             state:ssat,
+ package   tempo_aerosol   tempo_aerosolaware==1        -             scalar:qnc,qnwfa,qnifa;state:qnwfa2d,qnifa2d,taod5503d,taod5502d
+ package   tempo_hail      tempo_hailaware==1           -             scalar:qng,qvolg
+ 
+-package   radar_refl      compute_radar_ref==1         -             state:refl_10cm,refd_max
++package   radar_refl      compute_radar_ref==1         -             state:refl_10cm,refd_max,refl_composite,refl_m10c
+ endif
+ 
+ # MAD-WRF
+@@ -3336,6 +3417,10 @@ package   wenopd_scalar  moist_adv_opt==4            -             -
+ 
+ package   maxmin_output  output_diagnostics==1            -    state:t2min,t2max,tt2min,tt2max,t2mean,t2std,q2min,q2max,tq2min,tq2max,q2mean,q2std,skintempmin,skintempmax,tskintempmin,tskintempmax,skintempmean,skintempstd,u10max,v10max,spduv10max,tspduv10max,u10mean,v10mean,spduv10mean,u10std,v10std,spduv10std,raincvmax,rainncvmax,traincvmax,trainncvmax,raincvmean,rainncvmean,raincvstd,rainncvstd
+ package   nwp_output     nwp_diagnostics==1            -       state:wspd10max,w_up_max,w_dn_max,up_heli_max,w_mean,grpl_max,hail_maxk1,hail_max2d
++package   convective_diag_output  convection==1  -      state:precip_ring,precip_1h,conv_1km,sbcape,sbcin,lcl,lfc,mlcape,mlcin,mucape,mucin,mu_cape_mixed_phase,k_index,ml_lcl,ml_lcl_p,ml_lfc,ml_lfc_p,ml_el,ml_el_p,mu_lcl,mu_lcl_p,mu_lfc,mu_lfc_p,mu_el,mu_el_p,mu_source_p
++package   storm_risk_output  storm_risk==1         -      state:storm_risk_level,risk_parcel,risk_source_p,risk_cape,risk_cin,risk_cape_mixed,risk_shear_6km,bunkers_u,bunkers_v,effective_base,effective_top,effective_shear,effective_srh,storm_initiation,storm_intensity,storm_conditional
++package   storm_outlook_output storm_outlook==1    -      state:storm_outlook_score,outlook_conditional,storm_clean_sample
++package   gust10_output  gusts==1                 -       state:gust10_max,gust10_pending,u10_at_max,v10_at_max,gustu10,gustv10,u10_at_max_pending,v10_at_max_pending,gustu10_pending,gustv10_pending
+ 
+ package   dfi_setup      dfi_stage==0                -             -
+ package   dfi_bck        dfi_stage==1                -             -
+diff --git a/dyn_em/depend.dyn_em b/dyn_em/depend.dyn_em
+index 310b2ed..928dbf9 100644
+--- a/dyn_em/depend.dyn_em
++++ b/dyn_em/depend.dyn_em
+@@ -9,6 +9,7 @@ couple_or_uncouple_em.o: ../frame/module_domain.o \
+ 		../frame/module_state_description.o
+ 
+ shift_domain_em.o : \
++		../frame/module_domain.o \
+ 		../frame/loop_based_x_shift_code.h \
+ 		../frame/loop_based_y_shift_code.h
+ 
+@@ -43,13 +44,27 @@ module_diffusion_em.o:  module_big_step_utilities_em.o \
+ 		../frame/module_wrf_error.o
+ 
+ module_em.o:    module_big_step_utilities_em.o module_advect_em.o \
++		module_ieva_em.o \
+ 		module_damping_em.o \
+ 		../frame/module_state_description.o \
+ 		../share/module_model_constants.o 
+ 
+ module_polarfft.o: ../share/module_model_constants.o \
++		../frame/module_dm.o \
++		../frame/module_wrf_error.o
++
++module_avgflx_em.o module_ieva_em.o: ../share/module_bc.o \
++		../share/module_model_constants.o \
+ 		../frame/module_wrf_error.o
+ 
++module_stoch.o: ../frame/module_configure.o \
++		../frame/module_domain.o \
++		../frame/module_dm.o
++
++module_wps_io_arw.o: ../frame/module_domain.o \
++		../share/module_optional_input.o \
++		../share/module_soil_pre.o
++
+ module_sfs_nba.o: ../frame/module_configure.o
+ 
+ module_sfs_driver.o:  \
+@@ -231,8 +246,10 @@ module_initialize_squall2d_y.o : \
+ 		module_init_utilities.o
+ 
+ nest_init_utils.o: \
++		module_big_step_utilities_em.o \
+ 		../frame/module_domain.o \
+-		../frame/module_configure.o
++		../frame/module_configure.o \
++		../share/module_model_constants.o
+ 
+ start_em.o:     module_bc_em.o \
+                 module_avgflx_em.o              \
+diff --git a/dyn_em/module_first_rk_step_part1.F b/dyn_em/module_first_rk_step_part1.F
+index 7ef5dcd..d33c8e0 100644
+--- a/dyn_em/module_first_rk_step_part1.F
++++ b/dyn_em/module_first_rk_step_part1.F
+@@ -77,6 +77,7 @@ CONTAINS
+     TYPE ( domain ), INTENT(INOUT) :: grid
+     TYPE ( grid_config_rec_type ), INTENT(IN) :: config_flags
+     TYPE(WRFU_Time)                :: currentTime
++    LOGICAL :: surface_updated
+ 
+     INTEGER, INTENT(IN) :: ids, ide, jds, jde, kds, kde,     &
+                            ims, ime, jms, jme, kms, kme,     &
+@@ -1140,6 +1141,7 @@ BENCH_START(surf_driver_tim)
+      &        ,pert_noah_t=config_flags%pert_noah_t                                  &
+      &        ,pert_noah_smois=config_flags%pert_noah_smois                          &
+      &        ,pert_noah_tslb=config_flags%pert_noah_tslb                            &
++     &        ,surface_updated=surface_updated                                      &
+      &                                                           )
+ 
+ #ifdef WRF_HYDRO
+@@ -1150,6 +1152,14 @@ BENCH_START(surf_driver_tim)
+ 
+ BENCH_END(surf_driver_tim)
+ 
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++      IF (config_flags%restart .AND. config_flags%write_hist_at_0h_rst .AND. &
++          config_flags%refresh_surface_at_0h_rst .AND. curr_mins2 == 0.0) THEN
++         CALL med_analysis_hist_out(grid, config_flags, surface_updated)
++      END IF
++      IF (surface_updated .AND. config_flags%sf_sfclay_physics > 0) CALL sample_domain_gust10(grid)
++#endif
++
+ !*********
+ ! pbl
+ #if ( WRFPLUS == 1 )
+diff --git a/dyn_em/nest_init_utils.F b/dyn_em/nest_init_utils.F
+index aa531c4..980764f 100644
+--- a/dyn_em/nest_init_utils.F
++++ b/dyn_em/nest_init_utils.F
+@@ -1000,6 +1000,8 @@ SUBROUTINE update_after_feedback_em ( grid  &
+ ! Mediation layer modules
+ ! Registry generated module
+    USE module_state_description
++   USE module_big_step_utilities_em, ONLY : calc_p_rho_phi
++   USE module_model_constants, ONLY : g, p1000mb, rcp, rvovrd, t0
+ 
+    IMPLICIT NONE
+ 
+@@ -1013,6 +1015,9 @@ SUBROUTINE update_after_feedback_em ( grid  &
+    INTEGER                         :: ids , ide , jds , jde , kds , kde , &
+                                       ims , ime , jms , jme , kms , kme , &
+                                       ips , ipe , jps , jpe , kps , kpe
++   INTEGER :: i, j, k, i0, i1, j0, j1, k1, use_theta_m, hypsometric_opt
++   REAL :: qv, theta, p1, p2, z0, z1, z2, weight
++   LOGICAL :: non_hydrostatic
+ 
+   CALL wrf_debug( 500, "entering update_after_feedback_em" )
+ 
+@@ -1026,6 +1031,52 @@ SUBROUTINE update_after_feedback_em ( grid  &
+ #ifdef DM_PARALLEL
+ #include "HALO_EM_FEEDBACK.inc"
+ #endif
++
++  CALL nl_get_non_hydrostatic(grid%id, non_hydrostatic)
++  IF (grid%itimestep > 0 .AND. non_hydrostatic) THEN
++     ASSOCIATE(mask => grid%nest_mask(ips:MIN(ipe,ide-1),jps:MIN(jpe,jde-1)) /= 0.)
++       IF (ANY(mask)) THEN
++          i0 = ips-1 + FINDLOC(ANY(mask,DIM=2), .TRUE., DIM=1)
++          i1 = ips-1 + FINDLOC(ANY(mask,DIM=2), .TRUE., DIM=1, BACK=.TRUE.)
++          j0 = jps-1 + FINDLOC(ANY(mask,DIM=1), .TRUE., DIM=1)
++          j1 = jps-1 + FINDLOC(ANY(mask,DIM=1), .TRUE., DIM=1, BACK=.TRUE.)
++       ELSE
++          RETURN
++       END IF
++     END ASSOCIATE
++     k1 = MIN(kpe,kde-1)
++     CALL nl_get_use_theta_m(grid%id, use_theta_m)
++     CALL nl_get_hypsometric_opt(grid%id, hypsometric_opt)
++     CALL calc_p_rho_phi(grid%moist, SIZE(grid%moist,4), hypsometric_opt, grid%al, grid%alb, &
++                         grid%mu_2, grid%mub+grid%mu_2, grid%c1h, grid%c2h, grid%c3h, grid%c4h, &
++                         grid%c3f, grid%c4f, grid%ph_2, grid%phb, grid%p, grid%pb, grid%t_2, &
++                         p1000mb, t0, grid%p_top, grid%znu, grid%znw, grid%dnw, grid%rdnw, grid%rdn, &
++                         non_hydrostatic, use_theta_m, ids, ide, jds, jde, kds, kde, &
++                         ims, ime, jms, jme, kms, kme, i0, i1, j0, j1, kps, k1)
++     DO j = j0,j1
++        DO k = kps,k1
++           DO i = i0,i1
++              qv = 0.
++              IF (P_QV >= PARAM_FIRST_SCALAR) qv = grid%moist(i,k,j,P_QV)
++              theta = grid%t_2(i,k,j)+t0
++              IF (use_theta_m == 1) theta = theta/(1.+rvovrd*qv)
++              grid%th_phy_m_t0(i,k,j) = theta-t0
++              grid%alt(i,k,j) = grid%al(i,k,j)+grid%alb(i,k,j)
++              grid%t_phy(i,k,j) = theta*((grid%p(i,k,j)+grid%pb(i,k,j))/p1000mb)**rcp
++              grid%rho(i,k,j) = (1.+qv)/grid%alt(i,k,j)
++           END DO
++        END DO
++        DO i = i0,i1
++           z0 = (grid%ph_2(i,kps,j)+grid%phb(i,kps,j))/g
++           z1 = (grid%ph_2(i,kps+1,j)+grid%phb(i,kps+1,j))/g
++           z2 = (grid%ph_2(i,kps+2,j)+grid%phb(i,kps+2,j))/g
++           weight = (z0-0.5*(z1+z2))/(0.5*(z0+z1)-0.5*(z1+z2))
++           p1 = grid%p(i,kps,j)+grid%pb(i,kps,j)
++           p2 = grid%p(i,kps+1,j)+grid%pb(i,kps+1,j)
++           grid%psfc(i,j) = weight*p1+(1.-weight)*p2
++        END DO
++     END DO
++  END IF
+   CALL wrf_debug( 500, "leaving update_after_feedback_em" )
+ 
+ END SUBROUTINE update_after_feedback_em
+diff --git a/dyn_em/solve_em.F b/dyn_em/solve_em.F
+index c88eef0..090eae5 100644
+--- a/dyn_em/solve_em.F
++++ b/dyn_em/solve_em.F
+@@ -6,6 +6,9 @@ SUBROUTINE solve_em ( grid , config_flags  &
+ !
+                     )
+ ! Driver layer modules
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++   USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_value, ieee_quiet_nan
++#endif
+    USE module_state_description
+    USE module_domain, ONLY : &
+                   domain, get_ijk_from_grid, get_ijk_from_subgrid                          &
+@@ -154,7 +157,7 @@ SUBROUTINE solve_em ( grid , config_flags  &
+    LOGICAL                        :: tenddec
+    
+    ! Flag for producing diagnostic fields (e.g., radar reflectivity)
+-   LOGICAL                        :: diag_flag
++   LOGICAL                        :: diag_flag, history_due
+    INTEGER                        :: ke_diag ! tells reflectivity calculation whether to do full depth or only k=1
+    LOGICAL                        :: restart_flag !  tells if it is a restart timestep to write restart files. 
+    
+@@ -372,7 +375,8 @@ SUBROUTINE solve_em ( grid , config_flags  &
+ 
+    ke_diag = kms ! default to ke_diag=1 in case of nwp_diagnostics == 1
+    diag_flag = .false.
+-   if ( Is_alarm_tstep(grid%domain_clock, grid%alarms(HISTORY_ALARM)) ) then
++   history_due = Is_alarm_tstep(grid%domain_clock, grid%alarms(HISTORY_ALARM))
++   if (history_due) then
+       diag_flag = .true.
+       ke_diag = min(k_end,kde-1) ! set depth to full domain for reflectivity field
+    endif
+@@ -3896,6 +3900,12 @@ BENCH_START(micro_driver_tim)
+ #endif
+ 
+ 
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++     IF (history_due .AND. config_flags%compute_radar_ref == 1) THEN
++        ! The diagnostic may leave some columns or levels unwritten.
++        grid%refl_10cm = ieee_value(0.0, ieee_quiet_nan)
++     END IF
++#endif
+      CALL microphysics_driver(                                            &
+       &         DT=dtm             ,DX=grid%dx              ,DY=grid%dy   &
+       &        ,DZ8W=dz8w          ,F_ICE_PHY=grid%f_ice_phy              &
+@@ -4167,7 +4177,10 @@ BENCH_START(micro_driver_tim)
+       &        ,lpi2d=grid%lpi2d,lpi3d=grid%lpi3d                        &
+ 	)
+ 
+-                                                                          
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++     IF (history_due .AND. config_flags%compute_radar_ref == 1) CALL capture_domain_reflectivity(grid, th_phy, pi_phy)
++#endif
++
+ BENCH_END(micro_driver_tim)
+ 
+ #if 0
+@@ -4298,6 +4311,9 @@ BENCH_START(moist_phys_end_tim)
+                                 its, ite, jts, jte,               &
+                                 k_start    , k_end                )
+    ENDIF  ! microphysics test
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++   IF (config_flags%convection == 1) CALL update_domain_precip(grid, config_flags%cu_physics, config_flags%mp_physics)
++#endif
+ 
+ !-----------------------------------------------------------
+ !  filter for moist variables post-microphysics and end of timestep
+diff --git a/dyn_em/start_em.F b/dyn_em/start_em.F
+index cd82881..8ade44b 100644
+--- a/dyn_em/start_em.F
++++ b/dyn_em/start_em.F
+@@ -98,6 +98,7 @@
+ 
+    REAL :: qvf1, qvf2, qvf
+    REAL :: pfu, pfd, phm
++   REAL, POINTER :: pressure_mu(:,:), pressure_phi(:,:,:), pressure_theta(:,:,:)
+    REAL :: MPDT
+    REAL :: spongeweight
+    LOGICAL :: first_trip_for_this_domain, start_of_simulation, fill_w_flag
+@@ -249,6 +250,17 @@
+       first_trip_for_this_domain = .FALSE.
+    END IF
+ 
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++   IF (config_flags%gusts == 1 .AND. first_trip_for_this_domain .AND. .NOT. config_flags%restart) &
++      CALL reset_domain_gust10(grid, .FALSE.)
++   IF (config_flags%restart .AND. config_flags%forecast_start_rst) THEN
++      IF (config_flags%gusts == 1) CALL reset_domain_gust10(grid, .FALSE.)
++      grid%refl_composite_step = 0
++      grid%refl_volume_step = 0
++      IF (config_flags%storm_outlook == 1) grid%storm_clean_sample = 0
++   END IF
++#endif
++
+    IF ( .not. ( config_flags%restart .or. grid%moved ) ) THEN
+        grid%itimestep=0
+    ENDIF
+@@ -808,13 +820,24 @@
+        ENDDO
+        ENDDO
+      END IF
++    pressure_mu => grid%mu_1
++    pressure_phi => grid%ph_1
++    pressure_theta => grid%t_1
++#if (DA_CORE != 1) && (WRFPLUS != 1)
++    IF (config_flags%restart .AND. config_flags%non_hydrostatic) THEN
++       pressure_mu => grid%mu_2
++       pressure_phi => grid%ph_2
++       pressure_theta => grid%t_2
++    END IF
++#endif
+      ! Use equations from calc_p_rho_phi to derive p and al from ph: linear in log p
+     IF ( config_flags%hypsometric_opt .EQ. 1 ) THEN
+        DO j=jts,min(jte,jde-1)
+        DO k=kts,kte-1
+        DO i=its,min(ite,ide-1)
+-          grid%al(i,k,j)=-1./((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*grid%mu_1(i,j)))*(grid%alb(i,k,j)*(grid%c1h(k)*grid%mu_1(i,j))  &
+-                     +grid%rdnw(k)*(grid%ph_1(i,k+1,j)-grid%ph_1(i,k,j)))
++          grid%al(i,k,j)=-1./((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*pressure_mu(i,j))) &
++                     *(grid%alb(i,k,j)*(grid%c1h(k)*pressure_mu(i,j)) &
++                     +grid%rdnw(k)*(pressure_phi(i,k+1,j)-pressure_phi(i,k,j)))
+        ENDDO
+        ENDDO
+        ENDDO
+@@ -822,10 +845,10 @@
+        DO j=jts,min(jte,jde-1)
+        DO k=kts,kte-1
+        DO i=its,min(ite,ide-1)
+-          pfu = grid%c3f(k+1)*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4f(k+1) + grid%p_top
+-          pfd = grid%c3f(k  )*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4f(k  ) + grid%p_top
+-          phm = grid%c3h(k  )*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4h(k  ) + grid%p_top
+-          grid%al(i,k,j) = (grid%ph_1(i,k+1,j)-grid%ph_1(i,k,j)+grid%phb(i,k+1,j)-grid%phb(i,k,j)) &
++          pfu = grid%c3f(k+1)*(grid%MUB(i,j)+pressure_mu(i,j)) + grid%c4f(k+1) + grid%p_top
++          pfd = grid%c3f(k  )*(grid%MUB(i,j)+pressure_mu(i,j)) + grid%c4f(k  ) + grid%p_top
++          phm = grid%c3h(k  )*(grid%MUB(i,j)+pressure_mu(i,j)) + grid%c4h(k  ) + grid%p_top
++          grid%al(i,k,j) = (pressure_phi(i,k+1,j)-pressure_phi(i,k,j)+grid%phb(i,k+1,j)-grid%phb(i,k,j)) &
+                             /phm/LOG(pfd/pfu)-grid%alb(i,k,j)
+        ENDDO
+        ENDDO
+@@ -841,7 +864,7 @@
+           ELSE
+              qvf = 1
+           END IF
+-          grid%p(i,k,j)=p1000mb*( (r_d*(t0+grid%t_1(i,k,j))*qvf)/                     &
++          grid%p(i,k,j)=p1000mb*( (r_d*(t0+pressure_theta(i,k,j))*qvf)/                     &
+                      (p1000mb*(grid%al(i,k,j)+grid%alb(i,k,j))) )**cpovcv  &
+                      -grid%pb(i,k,j)
+        END IF
+@@ -851,7 +874,7 @@
+        ELSE
+           qvf = 1
+        END IF
+-       grid%p(i,k,j)=p1000mb*( (r_d*(t0+grid%t_1(i,k,j))*qvf)/                     &
++       grid%p(i,k,j)=p1000mb*( (r_d*(t0+pressure_theta(i,k,j))*qvf)/                     &
+                   (p1000mb*(grid%al(i,k,j)+grid%alb(i,k,j))) )**cpovcv  &
+                   -grid%pb(i,k,j)
+ #endif
+diff --git a/frame/Makefile b/frame/Makefile
+index 57d6f98..f63e532 100644
+--- a/frame/Makefile
++++ b/frame/Makefile
+@@ -208,7 +208,7 @@ module_internal_header_util.o :
+ clean:
+ 	@ echo 'use the clean script'
+ 
+-module_state_description.F : ../Registry/$(REGISTRY)
++module_state_description.F : ../Registry/$(REGISTRY) ../Registry/Registry.EM_COMMON
+ 		  ( cd .. ; tools/registry $(ARCHFLAGS) $(ENVCOMPDEFS) -DNEW_BDYS Registry/$(REGISTRY) ; true ) ; 
+ 
+ module_io_quilt.o : module_io_quilt.F module_io_quilt_old.F
+diff --git a/frame/module_configure.F b/frame/module_configure.F
+index 91e4071..e603776 100644
+--- a/frame/module_configure.F
++++ b/frame/module_configure.F
+@@ -134,6 +134,7 @@ CONTAINS
+       INTEGER              :: io_status
+       INTEGER              :: i
+ 
++      REAL                 :: domain_dt(max_domains)
+       LOGICAL              :: nml_read_error
+ 
+       CHARACTER (LEN=1024) :: nml_name
+@@ -196,6 +197,16 @@ CONTAINS
+ ! Statements that read the namelist are in this file
+ #  include "config_reads.inc"
+ 
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++      ! Accept the old physics switches when the corresponding diagnostic is omitted.
++      WHERE (gusts == -1) gusts = gust10_opt
++      WHERE (convection == -1) convection = convective_diag_opt
++      IF (ANY(gusts < 0 .OR. gusts > 1) .OR. ANY(convection < 0 .OR. convection > 1) .OR. &
++          ANY(storm_risk < 0 .OR. storm_risk > 1)) THEN
++         CALL WRF_ERROR_FATAL('&diagnostics gusts, convection and storm_risk must be 0 or 1 for each domain')
++      ENDIF
++#endif
++
+ ! 2004/04/28  JM (with consensus by the group of developers)
+ ! This is needed to ensure that nesting will work, since
+ ! different mp_physics packages have different numbers of
+@@ -218,6 +229,16 @@ CONTAINS
+ #define SOURCE_REC_DEX
+ #include "config_assigns.inc"
+ 
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++      ! Registry dimensions are shared across domains. Size for the shortest timestep.
++      domain_dt(1) = time_step + REAL(time_step_fract_num)/MAX(1,time_step_fract_den)
++      model_config_rec%precip_slots = 1
++      DO i = 1, max_dom
++         IF (i > 1) domain_dt(i) = domain_dt(MAX(1,parent_id(i)))/MAX(1,parent_time_step_ratio(i))
++         IF (convection(i) == 1 .AND. domain_dt(i) > 0.) &
++            model_config_rec%precip_slots = MAX(model_config_rec%precip_slots, CEILING(3600./domain_dt(i)))
++      END DO
++#endif
+ 
+       CLOSE ( UNIT = nml_read_unit , IOSTAT = io_status )
+ 
+diff --git a/main/depend.common b/main/depend.common
+index 71c7a1a..fdeb63d 100644
+--- a/main/depend.common
++++ b/main/depend.common
+@@ -1110,11 +1110,13 @@ module_mp_gsfcgce.o: \
+ 
+ 
+ module_sf_myjsfc.o: \
+-	../share/module_model_constants.o 
++	../share/module_model_constants.o \
++	../frame/module_dm.o
+ 
+ 
+ module_sf_qnsesfc.o: \
+-	../share/module_model_constants.o 
++	../share/module_model_constants.o \
++	../frame/module_dm.o
+ 
+ 
+ module_sf_gfs.o: \
+@@ -2599,6 +2601,11 @@ module_cumulus_driver.o: \
+ 	../share/module_model_constants.o 
+ 
+ 
++module_wind_mav.o: \
++	../frame/module_configure.o \
++	../frame/module_dm.o
++
++
+ module_pbl_driver.o: \
+ 	module_bl_gbmpbl.o \
+ 	module_bl_keps.o \
+@@ -2623,6 +2630,7 @@ module_pbl_driver.o: \
+ 	module_ra_gfdleta.o \
+ 	$(PHYS_BL) \
+ 	module_wind_fitch.o \
++	module_wind_mav.o \
+ 	../frame/module_state_description.o \
+ 	../frame/module_configure.o \
+ 	../share/module_model_constants.o 
+@@ -3809,7 +3817,6 @@ ndown_em.o: \
+ 	$(ESMF_MOD_DEPENDENCE) \
+ 
+ 
+-# this already built above :../dyn_em/module_initialize.real.o \
+ real_em.o: \
+ 	../share/module_bc.o \
+ 	../share/module_bc_time_utilities.o \
+@@ -3880,7 +3887,7 @@ wrf_SST_ESMF.o: \
+ 	wrf_ESMFMod.o 
+ 
+ 
+-module_wrf_top.o: \
++module_wrf_top.o ../main/module_wrf_top.o: \
+ 	../share/module_check_a_mundo.o \
+ 	../share/module_date_time.o \
+ 	../share/module_io_domain.o \
+@@ -3896,6 +3903,10 @@ module_wrf_top.o: \
+ 	../frame/module_cpl.o \
+ 	$(ESMF_MOD_DEPENDENCE) \
+ 
++../dyn_em/module_initialize_real.o: \
++	../frame/module_domain.o \
++	../frame/module_configure.o
++
+ # End	of DEPENDENCIES for main 
+ 
+ ideal_nmm.o: \
+@@ -3963,6 +3974,24 @@ module_diag_nwp.o: \
+ 	module_mp_thompson.o 
+ 
+ 
++module_diag_convective.o: \
++	../frame/module_comm_dm.o \
++	../frame/module_dm.o \
++	../frame/module_domain.o \
++	../frame/module_state_description.o \
++	../share/module_model_constants.o
++
++
++module_diag_gust10.o: \
++	../frame/module_configure.o \
++	../frame/module_domain.o \
++	../frame/module_state_description.o \
++	../frame/module_streams.o \
++	../frame/module_wrf_error.o \
++	$(ESMF_MOD_DEPENDENCE) \
++	../share/module_model_constants.o
++
++
+ module_dust_emis.o: \
+ 	module_data_gocart_dust.o 
+ 
+@@ -4294,6 +4323,7 @@ module_wps_io_arw.o: \
+ 
+ 
+ nest_init_utils.o: \
++	module_big_step_utilities_em.o \
+ 	../share/module_bc.o \
+ 	../frame/module_comm_dm.o \
+ 	../frame/module_configure.o \
+@@ -4343,6 +4373,7 @@ solve_em.o: \
+ 	../frame/module_tiles.o 
+ 
+ start_em.o : \
++	../phys/module_diag_gust10.o \
+ 	module_avgflx_em.o \
+ 	../share/module_bc.o \
+ 	module_bc_em.o \
+diff --git a/phys/CMakeLists.txt b/phys/CMakeLists.txt
+index 5fe11c1..ed65b61 100644
+--- a/phys/CMakeLists.txt
++++ b/phys/CMakeLists.txt
+@@ -94,6 +94,8 @@ target_sources(
+                   module_diag_cl.F
+                   module_diag_cordex.F
+                   module_diag_functions.F
++                  module_diag_convective.F
++                  module_diag_gust10.F
+                   module_diag_hailcast.F
+                   module_diag_misc.F
+                   module_diag_nwp.F
+diff --git a/phys/Makefile b/phys/Makefile
+index 93cc5fc..cbab63f 100644
+--- a/phys/Makefile
++++ b/phys/Makefile
+@@ -238,6 +238,8 @@ DIAGNOSTIC_MODULES_EM = \
+ 	module_diag_afwa.o \
+ 	module_diag_cl.o \
+ 	module_diag_functions.o \
++	module_diag_convective.o \
++	module_diag_gust10.o \
+ 	module_diag_cordex.o \
+         module_diag_hailcast.o \
+ 	module_diag_misc.o \
+diff --git a/phys/module_microphysics_driver.F b/phys/module_microphysics_driver.F
+index 114fe57..6073cfc 100644
+--- a/phys/module_microphysics_driver.F
++++ b/phys/module_microphysics_driver.F
+@@ -630,7 +630,9 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
+ !
+ ! Optional
+ !
+-   REAL, OPTIONAL, DIMENSION( ims:ime , kms:kme, jms:jme ) , INTENT(OUT) :: refl_10cm,ssat,ssati
++   ! Schemes can update reflectivity only on diagnostic steps and in their active columns.
++   REAL, OPTIONAL, DIMENSION( ims:ime , kms:kme, jms:jme ) , INTENT(INOUT) :: refl_10cm
++   REAL, OPTIONAL, DIMENSION( ims:ime , kms:kme, jms:jme ) , INTENT(OUT) :: ssat,ssati
+    REAL, OPTIONAL, DIMENSION(ims:ime,kms:kme,jms:jme), INTENT(INOUT) :: &  ! for ntu3m
+                    qdcn_curr,qtcn_curr,qccn_curr,qrcn_curr,qnin_curr,   &  ! for ntu3m
+                    fi_curr,fs_curr,vi_curr,vs_curr,vg_curr,ai_curr,     &  ! for ntu3m
+diff --git a/phys/module_surface_driver.F b/phys/module_surface_driver.F
+index 95932d5..2ee5103 100644
+--- a/phys/module_surface_driver.F
++++ b/phys/module_surface_driver.F
+@@ -343,6 +343,7 @@ CONTAINS
+      &          ,pert_noah, perts_qvapor, perts_th, perts_smois       &
+      &          ,perts_tsoil, pert_noah_qv, pert_noah_t               &
+      &          ,pert_noah_smois, pert_noah_tslb                      &
++     &          ,surface_updated                                      &
+      &          ,irrigation,sf_surf_irr_scheme, irr_daily_amount      & !IRRIG
+      &          ,irr_start_hour,irr_num_hours,irr_start_julianday     &
+      &          ,irr_end_julianday,irr_freq,irr_ph,irr_rand_field     &
+@@ -1534,10 +1535,12 @@ CONTAINS
+ ! To accommodate shared physics
+    character*256 :: errmsg
+    integer :: errflg
++   LOGICAL, OPTIONAL, INTENT(OUT) :: surface_updated
+ !
+ !------------------------------------------------------------------
+ ! Initialize local variables
+   q_ref2m = 0.0
++  IF (PRESENT(surface_updated)) surface_updated = .FALSE.
+ !------------------------------------------------------------------
+ !
+ ! stop run if using ssib and fractional seaice=0  (fds 12/2010)
+@@ -4615,6 +4618,7 @@ CONTAINS
+      END IF
+ 
+    ENDIF run_param_if
++   IF (PRESENT(surface_updated)) surface_updated = run_param
+ 
+    END SUBROUTINE surface_driver
+ 
+diff --git a/run/README.namelist b/run/README.namelist
+index 9a4b2bb..257b09a 100644
+--- a/run/README.namelist
++++ b/run/README.namelist
+@@ -72,6 +72,8 @@ Description of namelist variables
+  adjust_output_times                 = .false., ! adjust output times to the nearest hour
+  override_restart_timers             = .false., ! whether to change the alarms from what is previously set
+  write_hist_at_0h_rst                = .false., ! whether to output history file at the start of restart run
++ refresh_surface_at_0h_rst           = .false., ! defer main lead-zero history until the first surface physics call
++                                               ! use with write_hist_at_0h_rst after an external analysis
+  write_restart_at_0h                 = .false., ! whether to output restart file at the start of restart run
+  output_ready_flag		     = .true.,  ! asks the model to write-out an empty file with the name 
+                                                   'wrfoutReady_d<domain>_<date>.  
+@@ -121,6 +123,14 @@ Options for run-time IO:
+ 
+  iofields_filename (max_dom)         = "my_iofields_list.txt",
+                                        (example: +:h:21:rainc, rainnc, rthcuten)
++ gust10_stream (max_dom)             = 0,       ! History stream defining the wind and gust accumulation window
++                                                  0 uses main history. Positive values route the peak fields to
++                                                  the configured auxiliary stream.
++ convective_diag_stream (max_dom)   = 0,       ! History stream for parcel, K-index and storm-risk diagnostics
++                                                  0 uses main history. Positive values route the default fields to
++                                                  the configured auxiliary stream.
++ forecast_start_rst                 = .false., ! clear gust windows, composite reflectivity and the outlook cache
++                                                  when starting a free forecast from a spin-up restart.
+  ignore_iofields_warning             = .true.,  ! what to do when encountering an error in the user-specified files
+                                        .false., ! abort when encountering an error in iofields_filename file
+ 
+@@ -464,9 +474,72 @@ Namelist variables for controlling the adaptive time step option:
+  dfi_savehydmeteors                  = 0        ! option for radar DA: 0: set hydrometeors to 0 before DFI and
+                                                   let them spin up in DFI; 1: keep them unchanged in DFI
+ 
++ &diagnostics
++
++ gusts (max_dom)                     = 0,       ! 0: off, 1: 10 m wind and gust peaks for fixed ARW domains
++                                                  U10_AT_MAX/V10_AT_MAX and GUSTU10/GUSTV10 are paired grid-relative
++                                                  components at their respective speed maxima (m/s).
++                                                  GUST10_MAX is the scalar gust peak over the same window.
++                                                  Windows without valid samples use -9999. Wind samples use refreshed
++                                                  surface winds and resolved liquid precipitation from the preceding step.
++                                                  A gust with no resolvable direction uses -9999 for both components.
++                                                  Use the same gusts and gust10_stream at initialization and restart.
++ convection (max_dom)                = 0,       ! 0: off, 1: parcel diagnostics and K-index at history writes
++                                                  Default fields are SBCAPE, SBCIN, MLCAPE, MLCIN, MUCAPE, MUCIN,
++                                                  LCL, LFC and K_INDEX. LCL and LFC are in m AGL for the
++                                                  lowest-100-hPa mixed-layer parcel.
++                                                  The SB parcel uses the terrain-level pressure and the lowest mass
++                                                  level's dry potential temperature and water-vapour mixing ratio.
++                                                  The 100 hPa mixed-layer and maximum CAPE parcel from the lowest 300 hPa
++                                                  use liquid-water pseudoadiabatic ascent and virtual-temperature buoyancy.
++                                                  Optional iofields include MU_CAPE_MIXED_PHASE, MU_SOURCE_P, and the
++                                                  ML and MU LCL, LFC, and EL fields in m AGL and hPa (_P suffix).
++                                                  CAPE sums positive buoyancy above LCL, beginning at the first LFC.
++                                                  CIN is signed, integrated over negative buoyancy below the first LFC.
++                                                  Absent levels and CIN with no LFC are -9999. If the last buoyant layer
++                                                  extends to the top, CAPE is integrated to the top and EL is missing.
++                                                  CONV_1KM is the depth-mean negative horizontal divergence on
++                                                  model levels through 1 km AGL (s-1). PRECIP_1H sums resolved and
++                                                  parameterized precipitation over the last 3600 s (mm) before
++                                                  nest feedback. Use a fixed timestep. A new or changed timestep
++                                                  needs a full hour of samples. The buffer is saved in restarts.
++ storm_risk (max_dom)                  = 0,       ! 0: off, 1: instantaneous 2-D integer STORM_RISK
++                                                  STORM_INITIATION (0 to 3) and STORM_INTENSITY (0 to 3) determine
++                                                  the tier. Intensity 1/2/3 means pulse/organised/supercell potential.
++                                                  Risk by increasing initiation for those columns is 000, 112, 123, 223.
++                                                  STORM_CONDITIONAL flags Moderate with low initiation and intensity 3.
++                                                  Initiation uses CIN, reachable buoyancy and nearby convergence,
++                                                  simulated echoes and trailing rain when available. High can precede echoes.
++                                                  BUNKERS_U/V are grid-relative cyclonic motion in m s-1.
++                                                  EFFECTIVE_BASE/TOP are m AGL. EFFECTIVE_SHEAR is m s-1.
++                                                  EFFECTIVE_SRH is signed m2 s-2 (cyclonic negative in the south).
++                                                  RISK_PARCEL identifies the first parcel reaching the environmental tier
++                                                  (1=100 hPa ML, 2=surface, 3=native level, 0=none, -1=missing).
++                                                  RISK_SOURCE_P is launch pressure in hPa. RISK_CAPE, RISK_CIN and
++                                                  RISK_CAPE_MIXED are the reachable work, signed CIN and reachable
++                                                  mixed-phase energy in J kg-1. Parcel fields use -9999 if absent.
++                                                  RISK_SHEAR_6KM is 10 m to 6 km AGL bulk shear in m s-1.
++ storm_outlook (max_dom)               = 0,       ! 0: off, 1: smoothed 2-D STORM_OUTLOOK on main history
++                                                   ! Requires storm_risk=1, radar reflectivity and convective_diag_stream=0.
++                                                   ! Contour scores at 0.5, 1.5 and 2.5 for low, moderate and high.
++                                                  0: no risk, 1: low, 2: moderate, 3: high, -1: missing.
++                                                  OUTLOOK_CONDITIONAL flags Moderate where conditional samples
++                                                  contribute at least half the regional weight. Flags use -1 for missing.
++                                                  Anchors use the last hour of clean samples farther than 9 km from
++                                                  echoes of at least 30 dBZ or unavailable radar pixels.
++                                                  A 30 km FWHM Gaussian combines the anchors. Where they account
++                                                  for less than half the local weight, smoothed instantaneous risk
++                                                  makes up the shortfall. Each source needs at least half coverage
++                                                  to supply an outlook on its own.
++                                                  This switch can be enabled independently of convection.
++                                                  K_INDEX is -9999 where the surface pressure is below 850 hPa.
++
++ Omitted switches use the corresponding legacy &physics value if supplied:
++ gust10_opt for gusts and convective_diag_opt for convection.
++
+  &physics
+ 
+- Note: even the physics options can be different in different nest domains, 
++ Note: even the physics options can be different in different nest domains,
+        caution must be used as what options are sensible to use
+ 
+  chem_opt (max_dom)                  = 0,       ! chemistry option - use WRF-Chem
+@@ -1083,6 +1156,13 @@ use_rap_aero_icbc                   = .false.   ! Set to .true. to ingest real-t
+                                             parameters.  Currently works for mp_physics = 2,4,6,7,8,10,14,16,24,26,28
+                                             Note that reflectivity is always computed for mp_physics = 9,18, and is
+                                             also set =1 when nwp_diagnostics=1
++                                            Regular ARW history writes REFL_COMPOSITE from each domain's native
++                                            microphysics volume before nested feedback. REFL_10CM in D01 history
++                                            can include nest feedback. REFL_M10C interpolates native dBZ in
++                                            temperature to the lowest -10 C crossing, missing if unavailable.
++                                            A restart can reuse both 2-D radar products
++                                            saved at that timestep. Initial frames without a current sample
++                                            write missing reflectivity and skip refreshing the storm outlook cache.
+  hailcast_opt (max_dom)              = 0, 	! 1 = 1-D hail growth model which predicts 1st-5th rank-ordered hail diameters, mean hail 
+                                                   diameter and standard deviation of hail diameter. (Adams-Selin and Ziegler, MWR Dec 2016.) 
+  haildt (max_dom)                    = 0.,      ! seconds between WRF-HAILCAST calls (s)
+diff --git a/share/input_wrf.F b/share/input_wrf.F
+index 8b488ea..703bf92 100644
+--- a/share/input_wrf.F
++++ b/share/input_wrf.F
+@@ -4,6 +4,7 @@
+   SUBROUTINE input_wrf ( fid , grid , config_flags , switch , ierr )
+     USE module_domain
+     USE module_state_description
++    USE module_streams, ONLY: HISTORY_ALARM, first_auxhist, last_auxhist
+     USE module_configure
+     USE module_io
+     USE module_io_wrf
+@@ -87,9 +88,9 @@
+ 
+     INTEGER max_wrf_alarms_compare, seconds
+     CHARACTER*80 alarmname, timestr
+-    TYPE(WRFU_Time) :: curtime, ringTime
++    TYPE(WRFU_Time) :: curtime, ringTime, prev_output_ring
+     TYPE(WRFU_TimeInterval) :: interval, interval2
+-    integer s, iring
++    integer s, iring, gust_alarm, convection_alarm, diagnostic_stream
+ 
+     !  Local variables: are we are using the correct hypsometric option for ARW ideal cases.
+ 
+@@ -122,6 +123,29 @@
+     WRITE(wrf_err_message,*)'input_wrf: begin'
+     CALL wrf_debug( 300 , wrf_err_message )
+ 
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++    IF (.NOT. grid%is_intermediate .AND. MAX(config_flags%gust10_stream,config_flags%convective_diag_stream) > 0) THEN
++      p => grid%head_statevars%next
++      DO WHILE (ASSOCIATED(p))
++        diagnostic_stream = 0
++        SELECT CASE (p%DataName)
++        CASE ('GUST10_MAX','U10_AT_MAX','V10_AT_MAX','GUSTU10','GUSTV10')
++          IF (config_flags%gusts == 1) diagnostic_stream = config_flags%gust10_stream
++        CASE ('SBCAPE','SBCIN','LCL','LFC','MLCAPE','MLCIN','MUCAPE','MUCIN','K_INDEX','STORM_RISK','PRECIP_1H','CONV_1KM', &
++              'RISK_PARCEL','RISK_SOURCE_P','RISK_CAPE','RISK_CIN','RISK_CAPE_MIXED','RISK_SHEAR_6KM', &
++              'BUNKERS_U','BUNKERS_V','EFFECTIVE_BASE','EFFECTIVE_TOP','EFFECTIVE_SHEAR','EFFECTIVE_SRH', &
++              'STORM_INITIATION','STORM_INTENSITY','STORM_CONDITIONAL')
++          diagnostic_stream = config_flags%convective_diag_stream
++        END SELECT
++        IF (diagnostic_stream > last_auxhist-first_auxhist+1) CALL wrf_error_fatal('Invalid diagnostic history stream')
++        IF (diagnostic_stream > 0) THEN
++          CALL reset_mask(p%streams, HISTORY_ALARM-1)
++          CALL set_mask(p%streams, first_auxhist+diagnostic_stream-2)
++        END IF
++        p => p%next
++      END DO
++    END IF
++#endif
+     CALL modify_io_masks ( grid%id )   ! this adjusts the I/O masks according to the users run-time specs, if any
+ 
+     !  Initializations for error checking
+@@ -287,6 +311,11 @@
+       IF ( switch .EQ. restart_only .AND. .NOT. config_flags%override_restart_timers ) THEN
+ 
+         ! recover the restart alarms from input if available
++
++        gust_alarm = HISTORY_ALARM
++        IF (config_flags%gust10_stream > 0) gust_alarm = first_auxhist + config_flags%gust10_stream - 1
++        convection_alarm = HISTORY_ALARM
++        IF (config_flags%convective_diag_stream > 0) convection_alarm = first_auxhist + config_flags%convective_diag_stream - 1
+  
+         CALL wrf_get_dom_ti_integer( fid , 'MAX_WRF_ALARMS', max_wrf_alarms_compare, 1, icnt, ierr )
+         IF ( max_wrf_alarms_compare .NE. MAX_WRF_ALARMS ) THEN
+@@ -321,7 +350,14 @@
+ 
+                 CALL WRFU_TimeIntervalSet(interval,S=seconds)
+                 ringTime = curtime + interval
+-                CALL WRFU_AlarmSet( grid%alarms(i), RingInterval=interval, RingTime=ringTime )
++                IF (i == HISTORY_ALARM .OR. (config_flags%gusts == 1 .AND. i == gust_alarm) .OR. &
++                    ((config_flags%convection == 1 .OR. config_flags%storm_risk == 1) .AND. i == convection_alarm)) THEN
++                   ! Restore the original schedule after an off-cycle restart.
++                   prev_output_ring = ringTime - interval2
++                   CALL WRFU_AlarmSet( grid%alarms(i), RingInterval=interval2, PrevRingTime=prev_output_ring )
++                ELSE
++                   CALL WRFU_AlarmSet( grid%alarms(i), RingInterval=interval, RingTime=ringTime )
++                END IF
+ 
+               ENDIF
+ 
+diff --git a/share/mediation_integrate.F b/share/mediation_integrate.F
+index 56f07d2..6dea88c 100644
+--- a/share/mediation_integrate.F
++++ b/share/mediation_integrate.F
+@@ -57,6 +57,10 @@ SUBROUTINE med_before_solve_io ( grid , config_flags )
+    INTEGER                                    :: ialarm
+    INTEGER                                    :: rc
+    TYPE(WRFU_Time) :: currTime, startTime
++   LOGICAL :: defer_surface_history
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++   LOGICAL, EXTERNAL :: diagnostic_aux_history
++#endif
+ 
+    CHARACTER*256          :: message
+ #if (WRFPLUS == 1)
+@@ -87,14 +91,18 @@ SUBROUTINE med_before_solve_io ( grid , config_flags )
+ #endif
+ 
+  CALL WRFU_ClockGet( grid%domain_clock, CurrTime=currTime, StartTime=startTime )
++ defer_surface_history = .FALSE.
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++ defer_surface_history = config_flags%restart .AND. currTime == startTime .AND. &
++                         config_flags%write_hist_at_0h_rst .AND. config_flags%refresh_surface_at_0h_rst
++#endif
+ 
+  IF( (WRFU_AlarmIsRinging( grid%alarms( HISTORY_ALARM ), rc=rc ) .AND. &
+      (grid%dfi_write_dfi_history .OR. grid%dfi_stage == DFI_FST .OR. grid%dfi_opt == DFI_NODFI) )) THEN
+      IF       ( ( config_flags%restart )                    .AND. &
+                 ( config_flags%write_hist_at_0h_rst )       .AND. &
+                 ( currTime .EQ. startTime )                       ) THEN
+-       !  output history at beginning of restart if alarm is ringing
+-       CALL med_hist_out ( grid , HISTORY_ALARM, config_flags )
++       IF (.NOT. defer_surface_history) CALL med_hist_out ( grid , HISTORY_ALARM, config_flags )
+       
+      ELSE IF  ( ( config_flags%restart )                    .AND. &
+                 ( .NOT. config_flags%write_hist_at_0h_rst ) .AND. &
+@@ -108,15 +116,8 @@ SUBROUTINE med_before_solve_io ( grid , config_flags )
+    ELSE IF  ( (config_flags%restart) .AND. ( currTime .EQ. startTime ) .AND. &
+               ( config_flags%write_hist_at_0h_rst ) ) THEN
+      !  output history at beginning of restart even if alarm is not ringing
+-     CALL med_hist_out ( grid , HISTORY_ALARM, config_flags )
++     IF (.NOT. defer_surface_history) CALL med_hist_out ( grid , HISTORY_ALARM, config_flags )
+      CALL WRFU_AlarmRingerOff( grid%alarms( HISTORY_ALARM ), rc=rc )
+-!----------------------------------------------------------------------
+-! Write history for other streams at restart - James Ruppert - October 2024
+-!----------------------------------------------------------------------
+-      DO ialarm = first_auxhist, last_auxhist
+-      !  output history at beginning of restart
+-         CALL med_hist_out ( grid , ialarm, config_flags )
+-      ENDDO
+    ENDIF
+ 
+    IF( WRFU_AlarmIsRinging( grid%alarms( INPUTOUT_ALARM ), rc=rc ) ) THEN
+@@ -128,6 +129,16 @@ SUBROUTINE med_before_solve_io ( grid , config_flags )
+      IF ( .FALSE.) THEN
+        rc = 1  ! dummy statement
+      ELSE IF( WRFU_AlarmIsRinging( grid%alarms( ialarm ), rc=rc ) ) THEN
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++       IF (config_flags%restart .AND. currTime == startTime .AND. diagnostic_aux_history(config_flags, ialarm)) THEN
++          IF (config_flags%write_hist_at_0h_rst .AND. (grid%dfi_stage == DFI_FST .OR. grid%dfi_opt == DFI_NODFI)) THEN
++             IF (defer_surface_history) CYCLE
++             CALL med_hist_out(grid, ialarm, config_flags)
++          END IF
++          CALL WRFU_AlarmRingerOff(grid%alarms(ialarm), rc=rc)
++          CYCLE
++       END IF
++#endif
+ #if (WRFPLUS == 1)
+        IF ( .NOT. grid%trajectory_io ) THEN
+          ! For wrfplus, only allow tl and nl output histoty files.
+@@ -1141,6 +1152,8 @@ RECURSIVE SUBROUTINE med_restart_out ( grid , config_flags )
+    USE module_io_domain
+    USE module_timing
+    USE module_configure , ONLY : grid_config_rec_type
++   USE module_streams, ONLY: HISTORY_ALARM
++   USE module_state_description, ONLY: DFI_FST, DFI_NODFI
+   ! Model layer
+ !   USE module_bc_time_utilities
+    USE module_utility
+@@ -1160,6 +1173,37 @@ RECURSIVE SUBROUTINE med_restart_out ( grid , config_flags )
+    INTEGER                                :: myproc
+    CHARACTER*80                           :: timestr
+    TYPE (grid_config_rec_type)            :: kid_config_flags
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++   LOGICAL :: new_radar_volume
++   INTERFACE
++      SUBROUTINE sample_domain_convective(grid, use_theta_m, write_convection, write_storm_risk, use_radar)
++         USE module_domain, ONLY: domain
++         TYPE(domain), INTENT(INOUT) :: grid
++         INTEGER, INTENT(IN) :: use_theta_m
++         LOGICAL, INTENT(IN) :: write_convection, write_storm_risk, use_radar
++      END SUBROUTINE sample_domain_convective
++      SUBROUTINE sample_domain_storm_outlook(grid, refresh_cache, checkpoint)
++         USE module_domain, ONLY: domain
++         TYPE(domain), INTENT(INOUT) :: grid
++         LOGICAL, INTENT(IN) :: refresh_cache, checkpoint
++      END SUBROUTINE sample_domain_storm_outlook
++   END INTERFACE
++
++   ! The parent can checkpoint a nest before the nest services a coincident
++   ! history alarm. Save its current composite and clean samples first.
++   IF (grid%active_this_task .AND. grid%id > 1 .AND. config_flags%compute_radar_ref == 1) THEN
++      IF (WRFU_AlarmIsRinging(grid%alarms(HISTORY_ALARM), rc=ierr) .AND. &
++          (grid%dfi_write_dfi_history .OR. grid%dfi_stage == DFI_FST .OR. grid%dfi_opt == DFI_NODFI)) THEN
++         CALL sample_domain_reflectivity(grid, new_radar_volume)
++         IF (new_radar_volume .AND. config_flags%storm_outlook == 1) THEN
++            CALL push_communicators_for_domain(grid%id)
++            CALL sample_domain_convective(grid, config_flags%use_theta_m, config_flags%convection == 1, .TRUE., .TRUE.)
++            CALL sample_domain_storm_outlook(grid, .TRUE., .TRUE.)
++            CALL pop_communicators_for_domain
++         END IF
++      END IF
++   END IF
++#endif
+ 
+    IF ( wrf_dm_on_monitor() ) THEN
+      CALL start_timing
+@@ -1204,6 +1248,7 @@ END SUBROUTINE med_restart_out
+ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+   ! Driver layer
+    USE module_domain    , ONLY : domain
++   USE module_streams   , ONLY : first_auxhist
+    USE module_timing
+    USE module_io_domain
+    USE module_configure , ONLY : grid_config_rec_type
+@@ -1221,6 +1266,23 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+    CHARACTER*256                          :: fname, n2
+    CHARACTER (LEN=256)                    :: message
+    INTEGER                                :: ierr
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++   INTEGER :: diagnostic_stream
++   LOGICAL :: new_radar_volume
++   INTERFACE
++      SUBROUTINE sample_domain_storm_outlook(grid, refresh_cache, checkpoint)
++         USE module_domain, ONLY: domain
++         TYPE(domain), INTENT(INOUT) :: grid
++         LOGICAL, INTENT(IN) :: refresh_cache, checkpoint
++      END SUBROUTINE sample_domain_storm_outlook
++      SUBROUTINE sample_domain_convective(grid, use_theta_m, write_convection, write_storm_risk, use_radar)
++         USE module_domain, ONLY: domain
++         TYPE(domain), INTENT(INOUT) :: grid
++         INTEGER, INTENT(IN) :: use_theta_m
++         LOGICAL, INTENT(IN) :: write_convection, write_storm_risk, use_radar
++      END SUBROUTINE sample_domain_convective
++   END INTERFACE
++#endif
+ 
+    IF ( .NOT. grid%active_this_task ) RETURN
+ 
+@@ -1233,6 +1295,37 @@ SUBROUTINE med_hist_out ( grid , stream, config_flags )
+      CALL wrf_error_fatal( message )
+    ENDIF
+ 
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++   new_radar_volume = .FALSE.
++   IF (stream == HISTORY_ALARM .AND. config_flags%compute_radar_ref == 1) THEN
++      CALL sample_domain_reflectivity(grid, new_radar_volume)
++   END IF
++   IF (config_flags%storm_outlook == 1) THEN
++      IF (config_flags%storm_risk /= 1 .OR. config_flags%compute_radar_ref /= 1 .OR. &
++          config_flags%convective_diag_stream /= 0) THEN
++         CALL wrf_error_fatal('storm_outlook requires storm_risk=1, radar reflectivity and convective_diag_stream=0')
++      END IF
++   END IF
++
++   IF (config_flags%convection == 1 .OR. config_flags%storm_risk == 1) THEN
++      diagnostic_stream = config_flags%convective_diag_stream
++      IF (diagnostic_stream < 0 .OR. diagnostic_stream > last_auxhist-first_auxhist+1) THEN
++         CALL wrf_error_fatal('convective_diag_stream must be 0 or a supported auxiliary history stream number')
++      END IF
++      IF (diagnostic_stream == 0) THEN
++         diagnostic_stream = HISTORY_ALARM
++      ELSE
++         diagnostic_stream = first_auxhist + diagnostic_stream - 1
++      END IF
++      IF (stream == diagnostic_stream) CALL sample_domain_convective(grid, config_flags%use_theta_m, &
++                                         config_flags%convection == 1, config_flags%storm_risk == 1, &
++                                         stream == HISTORY_ALARM .AND. config_flags%compute_radar_ref == 1)
++   END IF
++   IF (stream == HISTORY_ALARM .AND. config_flags%storm_outlook == 1) THEN
++      CALL sample_domain_storm_outlook(grid, new_radar_volume, .FALSE.)
++   END IF
++#endif
++
+    SELECT CASE( stream )
+      CASE ( HISTORY_ALARM )
+        CALL open_hist_w( grid, config_flags, stream, HISTORY_ALARM, &
+@@ -1271,6 +1364,143 @@ write(0,*)__FILE__,__LINE__,' grid%id ',grid%id,' grid%oid ',grid%oid
+    RETURN
+ END SUBROUTINE med_hist_out
+ 
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++LOGICAL FUNCTION diagnostic_aux_history(config_flags, stream) RESULT(selected)
++   USE module_configure, ONLY: grid_config_rec_type
++   USE module_streams, ONLY: first_auxhist
++   IMPLICIT NONE
++   TYPE(grid_config_rec_type), INTENT(IN) :: config_flags
++   INTEGER, INTENT(IN) :: stream
++   INTEGER :: number
++
++   number = stream - first_auxhist + 1
++   selected = (config_flags%gusts == 1 .AND. config_flags%gust10_stream == number) .OR. &
++              ((config_flags%convection == 1 .OR. config_flags%storm_risk == 1) .AND. &
++               config_flags%convective_diag_stream == number)
++END FUNCTION diagnostic_aux_history
++
++SUBROUTINE med_analysis_hist_out(grid, config_flags, surface_updated)
++   USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_value, ieee_quiet_nan
++   USE module_domain, ONLY: domain
++   USE module_configure, ONLY: grid_config_rec_type
++   USE module_streams, ONLY: HISTORY_ALARM, first_auxhist, last_auxhist
++   USE module_utility
++   IMPLICIT NONE
++   TYPE(domain), INTENT(INOUT) :: grid
++   TYPE(grid_config_rec_type), INTENT(IN) :: config_flags
++   LOGICAL, INTENT(IN) :: surface_updated
++   REAL, ALLOCATABLE :: saved_surface(:,:,:)
++   REAL :: missing
++   INTEGER :: stream, rc
++   LOGICAL, EXTERNAL :: diagnostic_aux_history
++
++   IF (.NOT. surface_updated) THEN
++      ! A disabled or unscheduled surface scheme leaves checkpoint diagnostics in memory.
++      ALLOCATE(saved_surface(SIZE(grid%t2,1),SIZE(grid%t2,2),5))
++      saved_surface(:,:,1) = grid%t2
++      saved_surface(:,:,2) = grid%q2
++      saved_surface(:,:,3) = grid%th2
++      saved_surface(:,:,4) = grid%u10
++      saved_surface(:,:,5) = grid%v10
++      missing = ieee_value(0.0, ieee_quiet_nan)
++      grid%t2 = missing
++      grid%q2 = missing
++      grid%th2 = missing
++      grid%u10 = missing
++      grid%v10 = missing
++   END IF
++
++   ! Physics has entered the next step, but the clock and the atmospheric state
++   ! still represent the checkpoint. Use its step for the saved radar composite.
++   grid%itimestep = grid%itimestep - 1
++   CALL med_hist_out(grid, HISTORY_ALARM, config_flags)
++   DO stream = first_auxhist, last_auxhist
++      IF (.NOT. diagnostic_aux_history(config_flags, stream)) CYCLE
++      IF (.NOT. WRFU_AlarmIsRinging(grid%alarms(stream), rc=rc)) CYCLE
++      CALL med_hist_out(grid, stream, config_flags)
++      CALL WRFU_AlarmRingerOff(grid%alarms(stream), rc=rc)
++   END DO
++   grid%itimestep = grid%itimestep + 1
++
++   IF (ALLOCATED(saved_surface)) THEN
++      grid%t2 = saved_surface(:,:,1)
++      grid%q2 = saved_surface(:,:,2)
++      grid%th2 = saved_surface(:,:,3)
++      grid%u10 = saved_surface(:,:,4)
++      grid%v10 = saved_surface(:,:,5)
++   END IF
++END SUBROUTINE med_analysis_hist_out
++
++SUBROUTINE sample_domain_reflectivity(grid, new_volume)
++   USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_value, ieee_quiet_nan
++   USE module_domain, ONLY : domain
++   IMPLICIT NONE
++   TYPE(domain), INTENT(INOUT) :: grid
++   LOGICAL, INTENT(OUT) :: new_volume
++   REAL :: missing
++   LOGICAL :: current_composite
++
++   missing = ieee_value(0.0, ieee_quiet_nan)
++   current_composite = grid%itimestep > 0 .AND. grid%refl_composite_step == grid%itimestep
++   new_volume = current_composite .AND. grid%refl_volume_step == grid%itimestep
++   IF (.NOT. new_volume) grid%refl_10cm = missing
++   IF (.NOT. current_composite .OR. grid%refl_m10c_step /= grid%itimestep) grid%refl_m10c = missing
++   IF (.NOT. current_composite) THEN
++      grid%refl_composite = missing
++      grid%refl_composite_step = 0
++   END IF
++END SUBROUTINE sample_domain_reflectivity
++
++SUBROUTINE capture_domain_reflectivity(grid, theta, exner)
++   USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite, ieee_value, ieee_quiet_nan
++   USE module_domain, ONLY : domain, get_ijk_from_grid
++   IMPLICIT NONE
++   TYPE(domain), INTENT(INOUT) :: grid
++   INTEGER :: ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe
++   REAL, INTENT(IN), DIMENSION(grid%sm31:grid%em31,grid%sm32:grid%em32,grid%sm33:grid%em33) :: theta, exner
++   INTEGER :: i, j, k, top
++   REAL :: missing, t1, t2, fraction
++   REAL, PARAMETER :: target = 263.15
++
++   ! Sample both products from this domain's microphysics before nest feedback.
++   missing = ieee_value(0.0, ieee_quiet_nan)
++   CALL get_ijk_from_grid(grid, ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, &
++                         ips, ipe, jps, jpe, kps, kpe)
++   top = MIN(kpe, kde-1)
++   DO j = jps, MIN(jpe, jde-1)
++      DO i = ips, MIN(ipe, ide-1)
++         ASSOCIATE(column => grid%refl_10cm(i,kps:top,j))
++            IF (ANY(ieee_is_finite(column))) THEN
++               grid%refl_composite(i,j) = MAXVAL(column, MASK=ieee_is_finite(column))
++            ELSE
++               grid%refl_composite(i,j) = missing
++            END IF
++            grid%refl_m10c(i,j) = missing
++            t1 = theta(i,kps,j)*exner(i,kps,j)
++            DO k = kps+1,top
++               t2 = theta(i,k,j)*exner(i,k,j)
++               IF (MIN(t1,t2) <= target .AND. MAX(t1,t2) >= target) THEN
++                  IF (t1 == target) THEN
++                     grid%refl_m10c(i,j) = column(k-kps)
++                  ELSE IF (t2 == target) THEN
++                     grid%refl_m10c(i,j) = column(k-kps+1)
++                  ELSE IF (ALL(ieee_is_finite(column(k-kps:k-kps+1)))) THEN
++                     fraction = (target-t1)/(t2-t1)
++                     grid%refl_m10c(i,j) = column(k-kps) + fraction*(column(k-kps+1)-column(k-kps))
++                  END IF
++                  EXIT
++               END IF
++               t1 = t2
++            END DO
++         END ASSOCIATE
++      END DO
++   END DO
++   grid%refl_m10c_step = grid%itimestep
++   grid%refl_composite_step = grid%itimestep
++   grid%refl_volume_step = grid%itimestep
++END SUBROUTINE capture_domain_reflectivity
++#endif
++
+ #if (DA_CORE != 1)
+ SUBROUTINE med_fddaobs_in ( grid , config_flags )
+    USE module_domain    , ONLY : domain
+@@ -1583,20 +1813,31 @@ SUBROUTINE med_endup_step ( grid , config_flags )
+    IMPLICIT NONE
+ !<DESCRIPTION>
+ !
+-!The driver layer routine integrate() calls this mediation layer routine
+-!prior to initiating a time step on the domain specified by the argument
+-!grid.  This provides the model-layer contributor an opportunity to make
+-!any pre-time-step initializations that pertain to a particular model
+-!domain.  In WRF, this routine is used to call
+-!set_scalar_indices_from_config for the specified domain.
++!The driver layer routine integrate() calls this after advancing the grid
++!and applying feedback from its nests.
+ !
+ !</DESCRIPTION>
+ 
+   ! Arguments
+    TYPE(domain)                               :: grid
+    TYPE (grid_config_rec_type) , INTENT(OUT)   :: config_flags
+-  ! Local
+-   INTEGER                                    :: idum1 , idum2
++
++#if (EM_CORE == 1) && (DA_CORE != 1) && (WRFPLUS != 1)
++   TYPE(domain), POINTER :: sibling
++   INTERFACE
++      SUBROUTINE finalize_domain_gust10_step(grid)
++         USE module_domain, ONLY: domain
++         TYPE(domain), INTENT(INOUT) :: grid
++      END SUBROUTINE finalize_domain_gust10_step
++   END INTERFACE
++
++   CALL finalize_domain_gust10_step(grid)
++   sibling => grid%sibling
++   DO WHILE (ASSOCIATED(sibling))
++      CALL finalize_domain_gust10_step(sibling)
++      sibling => sibling%sibling
++   END DO
++#endif
+ 
+    IF ( grid%id .EQ. 1 ) THEN
+      ! turn off the restart flag after the first mother-domain step is finished
+@@ -1703,7 +1944,7 @@ SUBROUTINE open_hist_w ( grid , config_flags, stream, alarm_id, &
+    INTEGER ,                     INTENT(OUT)   :: ierr
+   ! Local
+    INTEGER                                :: len_n2
+-   INTEGER                                :: stream_l
++   INTEGER                                :: stream_l, rc, gust_alarm, convection_alarm
+    CHARACTER (LEN=256)                    :: message
+    CHARACTER*80                           :: timestr
+    TYPE(WRFU_Time)                        :: ST,CT
+@@ -1724,7 +1965,19 @@ SUBROUTINE open_hist_w ( grid , config_flags, stream, alarm_id, &
+                           current_timestr=timestr )
+    CALL nl_get_adjust_output_times( grid%id, adjust )
+    IF ( adjust ) THEN 
+-     CALL adjust_io_timestr( grid%io_intervals( alarm_id ), CT, ST, timestr )
++     gust_alarm = HISTORY_ALARM
++     IF (config_flags%gust10_stream > 0) gust_alarm = first_auxhist + config_flags%gust10_stream - 1
++     convection_alarm = HISTORY_ALARM
++     IF (config_flags%convective_diag_stream > 0) convection_alarm = first_auxhist + config_flags%convective_diag_stream - 1
++     IF ((stream == HISTORY_ALARM .OR. (config_flags%gusts == 1 .AND. stream == gust_alarm) .OR. &
++          ((config_flags%convection == 1 .OR. config_flags%storm_risk == 1) .AND. stream == convection_alarm)) .AND. &
++         WRFU_AlarmIsRinging(grid%alarms(alarm_id), rc=rc)) THEN
++       ! Use the nominal alarm time so an off-cycle restart cannot shift the filename.
++       CALL WRFU_AlarmGet(grid%alarms(alarm_id), PrevRingTime=ST, rc=rc)
++       CALL wrf_timetoa(ST, timestr)
++     ELSE
++       CALL adjust_io_timestr( grid%io_intervals( alarm_id ), CT, ST, timestr )
++     END IF
+    ENDIF
+ #if (DA_CORE != 1 )
+ !----------------------------------------------------------------------
+diff --git a/share/output_wrf.F b/share/output_wrf.F
+index 2e8c346..050c06a 100644
+--- a/share/output_wrf.F
++++ b/share/output_wrf.F
+@@ -6,6 +6,7 @@
+     USE module_io_wrf
+     USE module_domain
+     USE module_domain_type, ONLY : fieldlist
++    USE module_streams, ONLY : first_auxhist
+     USE module_state_description
+     USE module_configure
+ !    USE module_date_time
+@@ -98,7 +99,7 @@
+     TYPE(WRFU_Time)         :: next_time, currentTime, startTime
+     CHARACTER*40            :: next_datestr
+     INTEGER :: start_year , start_month , start_day , start_hour , start_minute , start_second
+-    LOGICAL :: adjust
++    LOGICAL :: adjust, use_alarm_time
+ 
+     TYPE(WRFU_Time) :: ringTime, stopTime, curtime
+     TYPE(WRFU_TimeInterval) :: interval, tmpinterval
+@@ -321,10 +322,24 @@
+                                  start_time=startTime,     &
+                                  current_timestr=current_date )
+ 
+-    IF (switch .EQ. history_only) THEN
++    IF (switch == history_only .OR. &
++        (config_flags%gusts == 1 .AND. config_flags%gust10_stream > 0 .AND. &
++         switch == first_auxhist+config_flags%gust10_stream-1) .OR. &
++        ((config_flags%convection == 1 .OR. config_flags%storm_risk == 1) .AND. config_flags%convective_diag_stream > 0 .AND. &
++         switch == first_auxhist+config_flags%convective_diag_stream-1)) THEN
+       CALL nl_get_adjust_output_times( grid%id, adjust )
+       IF ( adjust ) THEN
+-        CALL adjust_io_timestr( grid%io_intervals( history_alarm ), currentTime, startTime, timestring )
++        use_alarm_time = .FALSE.
++        IF (grid%alarms_created(switch)) THEN
++          use_alarm_time = WRFU_AlarmIsRinging(grid%alarms(switch), rc=rc)
++        ENDIF
++        IF (use_alarm_time) THEN
++          ! Use the same nominal alarm time as open_hist_w after an off-cycle restart.
++          CALL WRFU_AlarmGet(grid%alarms(switch), PrevRingTime=ringTime, rc=rc)
++          CALL wrf_timetoa(ringTime, timestring)
++        ELSE
++          CALL adjust_io_timestr( grid%io_intervals( switch ), currentTime, startTime, timestring )
++        ENDIF
+         current_date_save = current_date
+         current_date = timestring
+       ENDIF

@@ -24,6 +24,10 @@ def wps_executables(workspace: Workspace) -> list[Path]:
     ]
 
 
+def wgrib2_executable(workspace: Workspace) -> Path:
+    return workspace.wgrib2 / "bin" / "wgrib2"
+
+
 def invalid_executable(executables: list[Path]) -> Path | None:
     for executable in executables:
         if not executable.is_file() or not os.access(executable, os.X_OK) or executable.stat().st_size == 0:
@@ -32,7 +36,7 @@ def invalid_executable(executables: list[Path]) -> Path | None:
 
 
 def verify_executables(workspace: Workspace, log_path) -> None:
-    section("🔄 Running post-build tests for WRF/WPS executables", log_path)
+    section("🔄 Running post-build tests for WRF/WPS/wgrib2 executables", log_path)
     divider(log_path)
 
     for executable in wrf_executables(workspace):
@@ -46,4 +50,11 @@ def verify_executables(workspace: Workspace, log_path) -> None:
         if invalid_executable([executable]):
             raise RuntimeError(f"Missing or invalid executable: {executable}")
         log(f"✅ {executable.relative_to(workspace.root)} exists and is built correctly", log_path)
-    log("✅ All WRF/WPS executable tests passed successfully", log_path)
+    log("✅ All WPS executable tests passed successfully", log_path)
+    divider(log_path)
+
+    wgrib2_exe = wgrib2_executable(workspace)
+    if invalid_executable([wgrib2_exe]):
+        raise RuntimeError(f"Missing or invalid executable: {wgrib2_exe}")
+    log(f"✅ {wgrib2_exe.relative_to(workspace.root)} exists and is built correctly", log_path)
+    log("✅ wgrib2 executable test passed successfully", log_path)

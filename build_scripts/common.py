@@ -4,6 +4,7 @@ import shlex
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def log(message: str, log_path: Path) -> None:
@@ -118,16 +119,38 @@ def download_and_extract(url: str, archive: Path, source_dir: Path, log_path: Pa
     return source_dir
 
 
+def require_source_version(destination: Path, version: str) -> None:
+    tag = version if version.startswith("v") else f"v{version}"
+    if (destination / ".git").exists():
+        commits = []
+        for ref in ("HEAD", f"refs/tags/{tag}^{{commit}}"):
+            result = subprocess.run(
+                ["git", "rev-parse", "--verify", ref],
+                cwd=destination, capture_output=True, text=True,
+            )
+            if result.returncode != 0:
+                break
+            commits.append(result.stdout.strip())
+        if len(commits) == 2 and commits[0] == commits[1]:
+            return
+    raise RuntimeError(
+        f"{destination} is not checked out at {tag}. Select a new workspace for this version."
+    )
+
+
 def clone_repo(url: str, destination: Path, version: str, log_path: Path | None) -> bool:
     if destination.exists():
+        require_source_version(destination, version)
         return False
     tag = version if version.startswith("v") else f"v{version}"
-    run(["git", "init", "--quiet", destination], log_path=log_path)
-    run(["git", "-C", destination, "remote", "add", "origin", url], log_path=log_path)
-    run(["git", "-C", destination, "fetch", "--quiet", "--depth", "1", "origin", "tag", tag], log_path=log_path)
-    run(
-        ["git", "-C", destination, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"],
-        log_path=log_path,
-    )
-    run(["git", "-C", destination, "submodule", "update", "--init", "--recursive", "--depth", "1"], log_path=log_path)
+    with TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-") as staging_dir:
+        checkout = Path(staging_dir) / destination.name
+        run(
+            [
+                "git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
+                "--branch", tag, "--recurse-submodules", "--shallow-submodules", url, checkout,
+            ],
+            log_path=log_path,
+        )
+        checkout.rename(destination)
     return True

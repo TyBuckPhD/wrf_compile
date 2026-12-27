@@ -6,17 +6,23 @@ import shutil
 import time
 from pathlib import Path
 
-from build_scripts.common import divider, format_duration, log, reset_log, section
-from build_scripts.config import build_env, create_gcc_wrapper, ensure_workspace, load_config
+from build_scripts.assimilation import build_assimilation
+from build_scripts.common import divider, format_duration, log, require_source_version, reset_log, section
+from build_scripts.config import build_env, create_gcc_wrapper, ensure_workspace, load_config, workspace_paths
 from build_scripts.dependencies import build_dependencies
 from build_scripts.geog import download_geog
-from build_scripts.model import build_model
+from build_scripts.model import build_model, build_wgrib2
 from build_scripts.verify import verify_executables
 
 
 def compile_workspace() -> None:
     config_path = Path(__file__).resolve().with_name("wrf.toml")
     config = load_config(config_path)
+    workspace = workspace_paths(config.workspace_root)
+    for component in ("wrf", "wps"):
+        source = getattr(workspace, component)
+        if source.exists():
+            require_source_version(source, config.versions[component])
     workspace = ensure_workspace(config_path.parent.resolve(), config)
     compile_log = workspace.logs / "compile.log"
     reset_log(compile_log)
@@ -40,16 +46,21 @@ def compile_workspace() -> None:
 
         log(f"📦 Workspace root: {workspace.root}", compile_log)
         log(f"📦 GCC {config.gcc_major}", compile_log)
-        log(f"📦 WRF {config.versions['wrf']} | WPS {config.versions['wps']}", compile_log)
+        log(f"📦 WRF {config.versions['wrf']} | WPS {config.versions['wps']} | wgrib2 {config.versions['wgrib2']}", compile_log)
         divider(compile_log)
 
         build_dependencies(config, workspace, env, compile_log)
         build_model(config, workspace, env, compile_log)
+        build_wgrib2(config, workspace, env, compile_log)
 
         if config.download_geog:
             download_geog(workspace, compile_log)
 
         verify_executables(workspace, compile_log)
+        if config.assimilation:
+            build_assimilation(config, workspace, compile_log)
+        else:
+            log("Skipping WRFDA and WRFDA+ (build.assimilation = false)", compile_log)
         shutil.rmtree(workspace.downloads, ignore_errors=True)
         log(f"🧹 Removed temporary downloads directory: {workspace.downloads}", compile_log)
         divider(compile_log)
